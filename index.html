@@ -54,8 +54,15 @@
     <div class="card" id="entryCard"></div>
     <div class="side">
       <div class="card">
-        <h3>Letzte Einträge</h3>
+        <div class="card-head">
+          <h3 id="feedTitle">Letzte Einträge</h3>
+          <div class="seg" id="feedMode" role="group" aria-label="Welche Einträge" hidden>
+            <button class="chip" data-feed="all" aria-pressed="true">Alle</button>
+            <button class="chip" data-feed="mine" aria-pressed="false">Meine</button>
+          </div>
+        </div>
         <ul class="feed" id="feed"></ul>
+        <button class="secondary more" id="feedMore" hidden>Ältere anzeigen</button>
       </div>
       <div class="card">
         <h3>Siegerliste</h3>

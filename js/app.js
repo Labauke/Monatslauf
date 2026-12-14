@@ -54,6 +54,7 @@ const S = {
   login: { name: '', ...builderState(startAvatar(), JERSEYS[0]) },
   edit: null,
   busy: false, readOnly: false, rankSnapshot: null, cheered: new Set(),
+  feedMine: lsGet('monatslauf.feedMine') === '1', feedLimit: 30,
 };
 const current = () => mkey(today());
 
@@ -615,16 +616,35 @@ async function register() {
 }
 
 /* ---------- Liste und Siege ---------- */
+// „Alle“: Einträge des angezeigten Monats. „Meine“: die eigene Historie über alle Monate, nach Monaten gruppiert und nachladbar.
+const FEED_PAGE = 30;
 function renderFeed() {
-  const list = S.entries.filter(e => mkey(e.date) === S.view)
-    .sort((a, b) => b.date.localeCompare(a.date) || (b.created || 0) - (a.created || 0)).slice(0, 12);
+  const mine = S.feedMine && !!S.players[S.me];
+  const mode = $('#feedMode'); mode.hidden = !S.players[S.me];
+  mode.querySelectorAll('[data-feed]').forEach(b => {
+    b.setAttribute('aria-pressed', String((b.dataset.feed === 'mine') === mine));
+    b.onclick = () => { S.feedMine = b.dataset.feed === 'mine'; S.feedLimit = FEED_PAGE; lsSet('monatslauf.feedMine', S.feedMine ? '1' : null); renderFeed(); };
+  });
+  $('#feedTitle').textContent = mine ? 'Meine Historie' : 'Letzte Einträge';
+  const sorted = (mine ? S.entries.filter(e => e.player === S.me) : S.entries.filter(e => mkey(e.date) === S.view))
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.created || 0) - (a.created || 0));
+  const list = sorted.slice(0, mine ? S.feedLimit : 12);
+  const sums = {};
+  if (mine) for (const e of sorted) { const r = sums[mkey(e.date)] ||= { pts: 0, min: 0, n: 0 }; r.pts += pointsOf(e.minutes, e.sport); r.min += e.minutes; r.n++; }
+  let lastM = null;
+  const empty = !S.loaded.entries ? 'Lade …' : mine ? 'Du hast noch nichts eingetragen.' : 'Noch keine Einträge in diesem Monat.';
   $('#feed').innerHTML = list.length ? list.map(e => {
-    const s = SPORT[e.sport] || SPORT.anderes;
-    return `<li><span class="sw" style="background:${s.color}"></span>
-      <span><b>${esc(pname(e.player))}</b> · ${s.label} <span class="muted">· ${fmtDate(e.date)}</span></span>
+    const s = SPORT[e.sport] || SPORT.anderes, m = mkey(e.date);
+    const head = mine && m !== lastM ? `<li class="feed-month"><span>${monthName(m)}</span><span class="muted">${sums[m].n} ${sums[m].n === 1 ? 'Training' : 'Trainings'} · ${fmtMin(sums[m].min)} · <b>${fmtPts(sums[m].pts)}</b></span></li>` : '';
+    lastM = m;
+    return `${head}<li><span class="sw" style="background:${s.color}"></span>
+      <span>${mine ? '' : `<b>${esc(pname(e.player))}</b> · `}${s.label} <span class="muted">· ${fmtDate(e.date)}</span></span>
       <span class="min">${e.minutes}′ <span class="pts">${fmtPts(pointsOf(e.minutes, e.sport))}</span></span>
-      ${e.player === S.me && S.view === current() ? `<button class="del" data-del="${esc(e.id)}" aria-label="Eintrag löschen" title="Löschen">×</button>` : '<span></span>'}</li>`;
-  }).join('') : `<li style="grid-template-columns:1fr"><span class="muted">${S.loaded.entries ? 'Noch keine Einträge in diesem Monat.' : 'Lade …'}</span></li>`;
+      ${e.player === S.me && m === current() && (mine || S.view === current()) ? `<button class="del" data-del="${esc(e.id)}" aria-label="Eintrag löschen" title="Löschen">×</button>` : '<span></span>'}</li>`;
+  }).join('') : `<li style="grid-template-columns:1fr"><span class="muted">${empty}</span></li>`;
+  const more = $('#feedMore'); more.hidden = !mine || sorted.length <= list.length;
+  more.textContent = `Ältere anzeigen (noch ${sorted.length - list.length})`;
+  more.onclick = () => { S.feedLimit += FEED_PAGE; renderFeed(); };
   document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
     if (b.dataset.armed) { try { await S.store.del('entries', b.dataset.del); toast('Eintrag gelöscht'); } catch (e) { handleWriteError(e); } }
     else { b.dataset.armed = '1'; b.textContent = 'Löschen?'; b.style.fontSize = '13px'; b.style.color = 'var(--danger)'; }
