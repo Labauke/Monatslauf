@@ -15,6 +15,7 @@ Punkte = Minuten × Faktor der Sportart.
 | Klettern       | 1      |
 | Yoga           | 1      |
 | Eislaufen      | 1      |
+| Sportunterricht | 1     |
 | Anderes        | 1      |
 | Fahrrad        | 0,8    |
 
