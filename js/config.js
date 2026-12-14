@@ -18,7 +18,7 @@ window.MONATSLAUF_CONFIG = {
     fahrrad: 0.8,
     yoga: 1,
     eislaufen: 1,
-    sportunterricht: 1,
+    sportunterricht: 1.5,
     anderes: 1,
   },
 };

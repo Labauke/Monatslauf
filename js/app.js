@@ -1,6 +1,6 @@
 /* Monatslauf – App */
 const CFG = window.MONATSLAUF_CONFIG || {};
-const FACTORS = { laufen: 2.5, squash: 2.5, bouldern: 1.5, klettern: 1, home: 2, fahrrad: 0.8, yoga: 1, eislaufen: 1, sportunterricht: 1, anderes: 1, ...(CFG.factors || {}) };
+const FACTORS = { laufen: 2.5, squash: 2.5, bouldern: 1.5, klettern: 1, home: 2, fahrrad: 0.8, yoga: 1, eislaufen: 1, sportunterricht: 1.5, anderes: 1, ...(CFG.factors || {}) };
 const SPORTS = [
   { id: 'laufen',   label: 'Joggen',        color: '#F0643A', pose: 'run' },
   { id: 'squash',   label: 'Squash',        color: '#7CB518', pose: 'run' },
