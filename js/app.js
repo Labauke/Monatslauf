@@ -56,7 +56,7 @@ const S = {
   login: { name: '', ...builderState(startAvatar(), JERSEYS[0]) },
   edit: null,
   busy: false, readOnly: false, rankSnapshot: null, cheered: new Set(),
-  feedMine: lsGet('monatslauf.feedMine') === '1', feedLimit: 30,
+  feedMine: lsGet('monatslauf.feedMine') === '1', feedLimit: 12,
 };
 const current = () => mkey(today());
 
@@ -618,33 +618,44 @@ async function register() {
 }
 
 /* ---------- Liste und Siege ---------- */
-// „Alle“: Einträge des angezeigten Monats. „Meine“: die eigene Historie über alle Monate, nach Monaten gruppiert und nachladbar.
-const FEED_PAGE = 30;
+// Beide Ansichten sind nach Kalenderwochen (Mo–So) geordnet und lassen sich nachladen.
+// „Alle“: Einträge aller Spieler im angezeigten Monat. „Meine“: die eigene Historie über alle Monate.
+const FEED_FIRST = 12, FEED_PAGE = 30;
+const parseYmd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const weekStart = s => { const d = parseYmd(s); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return d; };
+const isoWeek = mon => { const t = new Date(mon); t.setDate(t.getDate() + 3); const j = new Date(t.getFullYear(), 0, 4); return 1 + Math.round(((t - j) / 864e5 - 3 + (j.getDay() + 6) % 7) / 7); };
+function weekLabel(mon) {
+  const end = new Date(mon); end.setDate(end.getDate() + 6);
+  const nowMon = weekStart(today()), diff = Math.round((nowMon - mon) / 864e5 / 7);
+  const rel = diff === 0 ? 'Diese Woche' : diff === 1 ? 'Letzte Woche' : `KW ${isoWeek(mon)}`;
+  return `${rel} <span class="muted">· ${mon.getDate()}.${mon.getMonth() + 1}.–${end.getDate()}.${end.getMonth() + 1}.${end.getFullYear() !== new Date().getFullYear() ? ' ' + end.getFullYear() : ''}</span>`;
+}
 function renderFeed() {
   const mine = S.feedMine && !!S.players[S.me];
   const mode = $('#feedMode'); mode.hidden = !S.players[S.me];
   mode.querySelectorAll('[data-feed]').forEach(b => {
     b.setAttribute('aria-pressed', String((b.dataset.feed === 'mine') === mine));
-    b.onclick = () => { S.feedMine = b.dataset.feed === 'mine'; S.feedLimit = FEED_PAGE; lsSet('monatslauf.feedMine', S.feedMine ? '1' : null); renderFeed(); };
+    b.onclick = () => { S.feedMine = b.dataset.feed === 'mine'; S.feedLimit = FEED_FIRST; lsSet('monatslauf.feedMine', S.feedMine ? '1' : null); renderFeed(); };
   });
   $('#feedTitle').textContent = mine ? 'Meine Historie' : 'Letzte Einträge';
   const sorted = (mine ? S.entries.filter(e => e.player === S.me) : S.entries.filter(e => mkey(e.date) === S.view))
     .sort((a, b) => b.date.localeCompare(a.date) || (b.created || 0) - (a.created || 0));
-  const list = sorted.slice(0, mine ? S.feedLimit : 12);
+  const list = sorted.slice(0, S.feedLimit);
+  // Wochensummen über alle Einträge der Ansicht, damit sie beim Nachladen nicht springen
   const sums = {};
-  if (mine) for (const e of sorted) { const r = sums[mkey(e.date)] ||= { pts: 0, min: 0, n: 0 }; r.pts += pointsOf(e.minutes, e.sport); r.min += e.minutes; r.n++; }
-  let lastM = null;
+  for (const e of sorted) { const k = ymd(weekStart(e.date)); const r = sums[k] ||= { pts: 0, min: 0, n: 0 }; r.pts += pointsOf(e.minutes, e.sport); r.min += e.minutes; r.n++; }
+  let lastW = null;
   const empty = !S.loaded.entries ? 'Lade …' : mine ? 'Du hast noch nichts eingetragen.' : 'Noch keine Einträge in diesem Monat.';
   $('#feed').innerHTML = list.length ? list.map(e => {
-    const s = SPORT[e.sport] || SPORT.anderes, m = mkey(e.date);
-    const head = mine && m !== lastM ? `<li class="feed-month"><span>${monthName(m)}</span><span class="muted">${sums[m].n} ${sums[m].n === 1 ? 'Training' : 'Trainings'} · ${fmtMin(sums[m].min)} · <b>${fmtPts(sums[m].pts)}</b></span></li>` : '';
-    lastM = m;
+    const s = SPORT[e.sport] || SPORT.anderes, k = ymd(weekStart(e.date));
+    const head = k !== lastW ? `<li class="feed-week"><span>${weekLabel(weekStart(e.date))}</span><span class="muted">${sums[k].n} ${sums[k].n === 1 ? 'Training' : 'Trainings'} · ${fmtMin(sums[k].min)} · <b>${fmtPts(sums[k].pts)}</b></span></li>` : '';
+    lastW = k;
     return `${head}<li><span class="sw" style="background:${s.color}"></span>
       <span>${mine ? '' : `<b>${esc(pname(e.player))}</b> · `}${s.label} <span class="muted">· ${fmtDate(e.date)}</span></span>
       <span class="min">${e.minutes}′ <span class="pts">${fmtPts(pointsOf(e.minutes, e.sport))}</span></span>
-      ${e.player === S.me && m === current() && (mine || S.view === current()) ? `<button class="del" data-del="${esc(e.id)}" aria-label="Eintrag löschen" title="Löschen">×</button>` : '<span></span>'}</li>`;
+      ${e.player === S.me && mkey(e.date) === current() && (mine || S.view === current()) ? `<button class="del" data-del="${esc(e.id)}" aria-label="Eintrag löschen" title="Löschen">×</button>` : '<span></span>'}</li>`;
   }).join('') : `<li style="grid-template-columns:1fr"><span class="muted">${empty}</span></li>`;
-  const more = $('#feedMore'); more.hidden = !mine || sorted.length <= list.length;
+  const more = $('#feedMore'); more.hidden = sorted.length <= list.length;
   more.textContent = `Ältere anzeigen (noch ${sorted.length - list.length})`;
   more.onclick = () => { S.feedLimit += FEED_PAGE; renderFeed(); };
   document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
@@ -661,8 +672,8 @@ function renderHall() {
 let toastT;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 2800); }
 
-$('#prevM').onclick = () => { S.view = shiftMonth(S.view, -1); render(); };
-$('#nextM').onclick = () => { if (S.view < current()) { S.view = shiftMonth(S.view, 1); render(); } };
+$('#prevM').onclick = () => { S.view = shiftMonth(S.view, -1); S.feedLimit = FEED_FIRST; render(); };
+$('#nextM').onclick = () => { if (S.view < current()) { S.view = shiftMonth(S.view, 1); S.feedLimit = FEED_FIRST; render(); } };
 $('#fab').onclick = () => S.players[S.me] && !S.edit ? openEntry() : $('#entryCard').scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'start' });
 if ('IntersectionObserver' in window) new IntersectionObserver(([e]) => { entryInView = e.isIntersecting; updateFab(); }, { threshold: .15 }).observe($('#entryCard'));
 else entryInView = false;
