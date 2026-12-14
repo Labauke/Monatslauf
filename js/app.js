@@ -1,6 +1,6 @@
 /* Monatslauf – App */
 const CFG = window.MONATSLAUF_CONFIG || {};
-const FACTORS = { laufen: 4, squash: 4, bouldern: 1, klettern: 1, home: 2, fahrrad: 0.8, yoga: 1, anderes: 1, ...(CFG.factors || {}) };
+const FACTORS = { laufen: 2.5, squash: 2.5, bouldern: 1.5, klettern: 1, home: 2, fahrrad: 0.8, yoga: 1, eislaufen: 1, anderes: 1, ...(CFG.factors || {}) };
 const SPORTS = [
   { id: 'laufen',   label: 'Joggen',        color: '#F0643A', pose: 'run' },
   { id: 'squash',   label: 'Squash',        color: '#7CB518', pose: 'run' },
@@ -9,6 +9,7 @@ const SPORTS = [
   { id: 'home',     label: 'Home-Training', color: '#E23E6B', pose: 'workout' },
   { id: 'fahrrad',  label: 'Fahrrad',       color: '#F2C230', pose: 'bike' },
   { id: 'yoga',     label: 'Yoga',          color: '#3FA7D6', pose: 'yoga' },
+  { id: 'eislaufen', label: 'Eislaufen',     color: '#B8E3F5', pose: 'run' },
   { id: 'anderes',  label: 'Anderes',       color: '#8C96A8', pose: 'run' },
 ].map(s => ({ ...s, factor: FACTORS[s.id] ?? 1 }));
 const SPORT = Object.fromEntries(SPORTS.map(s => [s.id, s]));

@@ -8,12 +8,13 @@ Punkte = Minuten × Faktor der Sportart.
 
 | Sportart       | Faktor |
 |----------------|-------:|
-| Joggen         | 4      |
-| Squash         | 4      |
+| Joggen         | 2,5    |
+| Squash         | 2,5    |
 | Home-Training  | 2      |
+| Bouldern       | 1,5    |
 | Klettern       | 1      |
-| Bouldern       | 1      |
 | Yoga           | 1      |
+| Eislaufen      | 1      |
 | Anderes        | 1      |
 | Fahrrad        | 0,8    |
 

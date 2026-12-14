@@ -10,13 +10,14 @@ window.MONATSLAUF_CONFIG = {
 
   // Punkte pro Trainingsminute. Änderungen gelten sofort, auch rückwirkend für den laufenden Monat.
   factors: {
-    laufen: 4,     // Joggen
-    squash: 4,
-    bouldern: 1,
+    laufen: 2.5,   // Joggen
+    squash: 2.5,
+    bouldern: 1.5,
     klettern: 1,
-    home: 2,       // Home-Training
+    home: 2,         // Home-Training
     fahrrad: 0.8,
     yoga: 1,
+    eislaufen: 1,
     anderes: 1,
   },
 };
