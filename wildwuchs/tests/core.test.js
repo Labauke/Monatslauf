@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Round, makeIsland, weekKey, hash, SHAPES, SIZE, CELLS, LAND, SEA, POND, DURATION, DEAD_TIME, BLOOM_MIN, BLOOM_SPREAD } from '../js/core.js';
+import { Round, makeIsland, weekKey, hash, SHAPES, SIZE, CELLS, LAND, SEA, POND, DURATION, DEAD_TIME, QUIET_LINE, BLOOM_MIN, BLOOM_SPREAD } from '../js/core.js';
 
 const at = (x, y) => Math.floor(y) * SIZE + Math.floor(x);
 /** Leere Testinsel: 60 × 60 Felder Land ab (30, 30), Figuren an festen Plätzen, Gegner stehen still. */
@@ -20,6 +20,7 @@ function consistent(r) {
     if (r.owner[i] >= 0) { area[r.owner[i]]++; assert.equal(r.type[i], LAND); if (r.bloom[i]) blooms[r.owner[i]]++; } else assert.equal(r.bloom[i], 0);
     if (r.trail[i] >= 0) assert.ok(r.figures[r.trail[i]].line.includes(i), 'verwaister Faden');
   }
+  for (const f of r.figures) for (const i of f.line) assert.ok(r.trail[i] >= 0, 'Lücke im Faden');
   assert.deepEqual(r.figures.map(f => f.area), area); assert.deepEqual(r.figures.map(f => f.blooms), blooms);
 }
 
@@ -119,4 +120,31 @@ test('Stille Nacht: keine Gegner, keine Uhr, Ende bei fast voller Insel', () => 
   r.figures[0].moving = false; r.time = 500; r.step(1 / 60); assert.equal(r.over, false);
   for (let i = 0; i < CELLS; i++) r.setOwner(i, 0);
   r.step(1 / 60); assert.equal(r.over, true); consistent(r);
+});
+
+test('Gleitet an einer Stufe im Ufer vorbei', () => {
+  for (const deg of [10, 20, 30, 45]) {
+    const r = field(), me = r.figures[0];
+    for (let x = 60; x < 90; x++) r.type[at(x, 89)] = SEA; // Ufer springt bei x = 60 ein Feld nach oben
+    r.placeAt(me, 45.5, 88.5); me.moving = true; me.angle = 0; me.want = deg * Math.PI / 180;
+    for (let t = 0; t < 4; t += 1 / 60) r.step(1 / 60);
+    assert.ok(me.x > 66, `${deg} Grad: hängt bei ${me.x.toFixed(1)}`);
+  }
+});
+
+test('Faden über fremdem Nebelfaden bleibt nach dessen Ende lückenlos', () => {
+  const r = field(), [me, foe, third] = r.figures;
+  foe.fog = 9; walk(r, foe, [60.5, 52.5], [48.5, 52.5]); walk(r, me, [40.5, 50.5], [52.5, 50.5], [52.5, 56.5]);
+  r.clearLine(foe); consistent(r);
+  r.placeAt(third, 55.5, 52.5); walk(r, third, [50.5, 52.5]); assert.ok(me.dead > 0);
+});
+
+test('Stille Nacht: Faden verblasst, eine Uferrunde reicht nicht, mit mehreren Bögen ist sie zu schaffen', () => {
+  const lap = field('quiet'), me = lap.figures[0];
+  walk(lap, me, [40.5, 31.5], [88.5, 31.5], [88.5, 88.5], [31.5, 88.5], [31.5, 40.5], [40.5, 40.5]);
+  assert.ok(lap.share(me) < 0.2); assert.equal(me.line.length, 0); consistent(lap);
+  const long = field('quiet'); walk(long, long.figures[0], [40.5, 88.5], [88.5, 88.5], [88.5, 31.5], [60.5, 31.5]); assert.equal(long.figures[0].line.length, QUIET_LINE); consistent(long);
+  const r = new Round({ seed: 5, mode: 'quiet', demo: true });
+  while (!r.over && r.time < 1500) { r.step(1 / 60); r.events.length = r.changed.length = 0; }
+  assert.ok(r.share(r.figures[0]) > 0.8, `nur ${r.share(r.figures[0])}`);
 });

@@ -1,5 +1,6 @@
-/* Wildwuchs – Service Worker. Erst Netz (höchstens 3 Sekunden), sonst aus dem Cache.
-   Bei neuen Dateien: in SHELL eintragen und VERSION erhöhen. */
+/* Wildwuchs – Service Worker. Alles kommt aus dem Cache, immer als kompletter Satz einer Version.
+   Bei JEDER Änderung am Spiel VERSION erhöhen, sonst bekommt niemand das Update. Es gilt ab dem nächsten Start.
+   Neue Dateien zusätzlich in SHELL eintragen. */
 const PREFIX = 'wildwuchs-', VERSION = PREFIX + 'v1';
 const SHELL = [
   './', './index.html', './css/game.css', './manifest.webmanifest',
@@ -19,11 +20,12 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   e.respondWith((async () => {
-    const cache = await caches.open(VERSION);
-    const stored = await cache.match(req, { ignoreSearch: true }) || (req.mode === 'navigate' ? await cache.match('./index.html') : undefined);
-    const net = fetch(req).then(res => { if (res.ok && !new URL(req.url).search) cache.put(req, res.clone()).catch(() => {}); return res; });
-    if (!stored) return net;
-    net.catch(() => {});
-    return Promise.race([net.then(res => (res.ok ? res : stored), () => stored), new Promise(done => setTimeout(done, 3000, stored))]);
+    const cache = await caches.open(VERSION), stored = await cache.match(req, { ignoreSearch: true });
+    if (stored) return stored;
+    try { return await fetch(req); } catch (err) {
+      const page = req.mode === 'navigate' && await cache.match('./index.html');
+      if (page) return page;
+      throw err;
+    }
   })());
 });

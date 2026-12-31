@@ -122,10 +122,10 @@ nav{display:flex;flex-wrap:wrap;justify-content:center;gap:0 6px}
 .paper :focus-visible{outline-color:#1d2a08}
 
 @media(min-width:760px) and (max-height:620px),(orientation:landscape) and (max-height:520px){
-  #menu{flex-direction:row;align-items:center;justify-content:center;gap:5vw}
+  #menu{flex-direction:row;align-items:safe center;justify-content:center;gap:5vw}
   #menu header{padding:0;flex:1 1 0;max-width:440px}#menu h1{font-size:clamp(48px,8.5vw,90px)}
   .plays{flex:1 1 0;margin:0}
   #menu{background:rgba(6,18,24,.5)}
 }
-@media(max-height:520px){#map{width:76px;height:76px}}
+@media(max-height:520px){#map{width:76px;height:76px}#hint{bottom:calc(12px + var(--bottom));max-width:min(420px,calc(100% - 240px))}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}.play:active{scale:none}}

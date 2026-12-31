@@ -10,6 +10,7 @@ export const DEAD_TIME = 2.5;
 export const BLOOM_MIN = 17, BLOOM_SPREAD = 6;
 export const ITEMS = { dew: 5, spore: 0, fog: 6 };  // Wirkdauer in Sekunden
 export const QUIET_GOAL = 0.95;    // Stille Nacht: ab diesem Anteil ist die Insel geschafft
+export const QUIET_LINE = 160;     // Stille Nacht: längere Fäden verblassen am Anfang, sonst reicht eine Runde am Ufer
 const MAX_ITEMS = 4, ITEM_EVERY = 8;
 
 /* ---------- Zufall mit Startwert ---------- */
@@ -229,7 +230,8 @@ export class Round {
     f.angle += Math.max(-max, Math.min(max, d));
     const pace = f.bot ? LEVELS[this.level].pace * (f.brain?.pace ?? 1) : 1;
     const v = SPEED * pace * (f.dew > 0 ? 1.45 : 1) * dt;
-    // Am Hindernis entlanggleiten: kleinste freie Abweichung suchen
+    const slide = this.edge(f); if (slide !== null) f.angle = slide;
+    // Enge Stellen: kleinste freie Abweichung suchen
     for (let off = 0; off <= 1.9; off += 0.16) for (const s of off ? [f.side || 1, -(f.side || 1)] : [1]) {
       const a = f.angle + off * s, cx = Math.cos(a), cy = Math.sin(a), len = v * Math.max(0.45, Math.cos(off));
       if (this.isLand(f.x + cx * 0.5, f.y + cy * 0.5) && this.isLand(f.x + cx * len, f.y + cy * len)) {
@@ -238,6 +240,23 @@ export class Round {
         return;
       }
     }
+  }
+
+  /** Richtung entlang eines Hindernisses vor der Figur, oder null. Glättet die Stufen des Rasters. */
+  edge(f) {
+    if (this.isLand(f.x + Math.cos(f.angle) * 0.9, f.y + Math.sin(f.angle) * 0.9)) return null;
+    let nx = 0, ny = 0;
+    for (let cy = Math.floor(f.y) - 2; cy <= f.y + 2; cy++) for (let cx = Math.floor(f.x) - 2; cx <= f.x + 2; cx++) {
+      const dx = cx + 0.5 - f.x, dy = cy + 0.5 - f.y, d2 = dx * dx + dy * dy;
+      if (d2 < 6.8 && !this.isLand(cx, cy)) { nx += dx / d2; ny += dy / d2; }
+    }
+    const l = Math.hypot(nx, ny);
+    if (!l) return null;
+    nx /= l; ny /= l;
+    const side = nx * Math.sin(f.want) - ny * Math.cos(f.want);
+    if (Math.abs(side) < 0.17) return null; // fast senkrecht dagegen: anhalten
+    const s = Math.sign(side); f.side = s;
+    return Math.atan2(s * nx - ny * 0.25, -s * ny - nx * 0.25);
   }
 
   travel(f, x, y) {
@@ -265,10 +284,14 @@ export class Round {
     if (!f.line.length) f.path = [{ x: f.px, y: f.py }];
     if (this.trail[i] < 0) this.trail[i] = f.id;
     f.line.push(i);
+    if (this.mode === 'quiet' && f.line.length > QUIET_LINE) {
+      const old = f.line.shift(); if (this.trail[old] === f.id) this.trail[old] = -1;
+      while (f.path.length > 1 && Math.floor(f.path[0].y) * SIZE + Math.floor(f.path[0].x) !== f.line[0]) f.path.shift();
+    }
   }
 
   clearLine(f) {
-    for (const i of f.line) if (this.trail[i] === f.id) this.trail[i] = -1;
+    for (const i of f.line) if (this.trail[i] === f.id) this.trail[i] = this.figures.find(o => o !== f && o.line.includes(i))?.id ?? -1;
     f.line = []; f.path = [];
   }
 

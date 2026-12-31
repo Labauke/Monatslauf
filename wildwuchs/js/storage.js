@@ -14,7 +14,7 @@ export function clean(raw) {
     level: ['calm', 'awake', 'wild'].includes(d.level) ? d.level : 'awake',
     weeks: Object.fromEntries(Object.keys(weeks).filter(k => /^\d{4}-W\d{2}$/.test(k)).sort().slice(-12).map(k => [k, weeks[k]])),
     best: scores(d.best),
-    quiet: count(d.quiet),
+    quietTime: count(d.quietTime),
     plants, bloom: plants.includes(d.bloom) ? d.bloom : null,
     nights: count(d.nights), wins: count(d.wins), learned: d.learned === true,
   };

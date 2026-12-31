@@ -17,6 +17,24 @@ export class View {
     this.g = this.ground.getContext('2d'); this.m = this.moss.getContext('2d');
     this.cam = { x: SIZE / 2, y: SIZE / 2, zoom: 1 }; this.shake = 0; this.clock = 0;
     this.calm = matchMedia('(prefers-reduced-motion: reduce)');
+    this.onrestore = null; this.restoring = 0;
+    for (const cv of [el, this.ground, this.moss]) this.guard(cv);
+    this.buildSprites();
+    this.resize();
+  }
+  /** Verliert das Gerät seinen Grafikspeicher (lange im Hintergrund), sind alle Bilder leer: neu malen. */
+  guard(cv) {
+    cv.addEventListener('contextrestored', () => {
+      clearTimeout(this.restoring);
+      this.restoring = setTimeout(() => {
+        this.buildSprites();
+        if (this.round) { this.buildFlowers(); this.paintGround(); this.paintAll(); }
+        this.onrestore?.();
+      }, 50);
+    });
+    return cv;
+  }
+  buildSprites() {
     this.tufts = {}; this.glow = {};
     const r = rng(7);
     for (const kind in KINDS) {
@@ -28,7 +46,6 @@ export class View {
       grad.addColorStop(0, `rgba(${R},${G},${B},.55)`); grad.addColorStop(0.4, `rgba(${R},${G},${B},.18)`); grad.addColorStop(1, `rgba(${R},${G},${B},0)`);
       c.fillStyle = grad; c.fillRect(0, 0, 128, 128); this.glow[kind] = g;
     }
-    this.resize();
   }
   resize() {
     const box = this.el.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -40,17 +57,19 @@ export class View {
   start(round, bloomId) {
     this.round = round; this.sparks = []; this.waves = []; this.texts = []; this.shake = 0;
     this.dirty = new Set(); round.changed.length = 0;
-    this.flowers = Object.fromEntries(Object.entries(KINDS).map(([kind, k]) => {
-      const t = canvas(48), c = t.getContext('2d'); c.translate(24, 24);
-      drawFlower(c, kind === 'glowworm' ? PLANT[bloomId] || DEFAULT_PLANT : { petals: 4 + Object.keys(KINDS).indexOf(kind), shape: 'round', a: k.bloom, b: k.light, core: k.dark }, 22);
-      return [kind, t];
-    }));
-    this.paintGround();
-    this.m.clearRect(0, 0, SIZE * PX, SIZE * PX);
-    for (let ty = 0; ty < TILES; ty++) for (let tx = 0; tx < TILES; tx++) this.paintTile(tx, ty);
+    this.bloomId = bloomId; this.buildFlowers();
+    this.paintGround(); this.paintAll();
     const r = rng(round.seed);
     this.flies = Array.from({ length: this.calm.matches ? 14 : 46 }, () => ({ x: r() * SIZE, y: r() * SIZE, p: r() * 6.3, s: 0.4 + r() * 0.8 }));
     const me = round.figures[0]; this.cam.x = me.x; this.cam.y = me.y;
+  }
+  paintAll() { for (let ty = 0; ty < TILES; ty++) for (let tx = 0; tx < TILES; tx++) this.paintTile(tx, ty); }
+  buildFlowers() {
+    this.flowers = Object.fromEntries(Object.entries(KINDS).map(([kind, k]) => {
+      const t = canvas(48), c = t.getContext('2d'); c.translate(24, 24);
+      drawFlower(c, kind === 'glowworm' ? PLANT[this.bloomId] || DEFAULT_PLANT : { petals: 4 + Object.keys(KINDS).indexOf(kind), shape: 'round', a: k.bloom, b: k.light, core: k.dark }, 22);
+      return [kind, t];
+    }));
   }
 
   paintGround() {
@@ -74,6 +93,7 @@ export class View {
       else if (k < 0.42) { g.save(); g.translate(x, y); g.rotate(r() * 6); g.beginPath(); g.ellipse(0, 0, 6, 2.6, 0, 0, 7); g.fillStyle = r() < 0.5 ? '#6e4a2a' : '#54522c'; g.fill(); g.restore(); }
       else if (k < 0.45) { g.strokeStyle = 'rgba(110,130,80,.5)'; g.lineWidth = 1.6; g.beginPath(); for (const d of [-4, 0, 4]) { g.moveTo(x, y); g.lineTo(x + d, y - 8); } g.stroke(); }
     }
+    this.rocks = []; // liegen über dem Bewuchs, damit man sie immer sieht: siehe paintTile
     for (const f of features) {
       const inside = new Set(f.cells), pick = i => inside.has(i), cx = f.x * PX, cy = f.y * PX;
       if (f.kind === POND) {
@@ -87,11 +107,14 @@ export class View {
         for (let n = 0; n < 3; n++) { g.beginPath(); g.arc(cx + (r() - 0.5) * f.r * PX, cy + (r() - 0.5) * f.r * PX, 6 + r() * 12, 3.6, 5.4); g.stroke(); }
       } else {
         const n = 8, pts = Array.from({ length: n }, (_, k) => { const a = k / n * 6.283 + r() * 0.35, d = (f.r + 0.35) * PX * (0.85 + r() * 0.25); return [cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.92]; });
-        const poly = (dx, dy, k, color) => { g.beginPath(); for (const [x, y] of pts) g.lineTo(cx + (x - cx) * k + dx, cy + (y - cy) * k + dy); g.closePath(); g.fillStyle = color; g.fill(); };
-        poly(3, 7, 1.08, 'rgba(8,12,12,.55)'); poly(0, 0, 1, '#4a5257'); poly(-2, -4, 0.8, '#6d777a'); poly(-4, -7, 0.45, '#8b9594');
-        g.strokeStyle = 'rgba(20,26,28,.5)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(...pts[1]); g.lineTo(cx, cy); g.lineTo(...pts[5]); g.stroke();
+        this.rocks.push({ x: f.x, y: f.y, r: f.r, pts });
       }
     }
+  }
+  paintRock(g, { x, y, pts }) {
+    const cx = x * PX, cy = y * PX, poly = (dx, dy, k, color) => { g.beginPath(); for (const [x, y] of pts) g.lineTo(cx + (x - cx) * k + dx, cy + (y - cy) * k + dy); g.closePath(); g.fillStyle = color; g.fill(); };
+    poly(3, 7, 1.08, 'rgba(8,12,12,.55)'); poly(0, 0, 1, '#4a5257'); poly(-2, -4, 0.8, '#6d777a'); poly(-4, -7, 0.45, '#8b9594');
+    g.strokeStyle = 'rgba(20,26,28,.5)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(...pts[1]); g.lineTo(cx, cy); g.lineTo(...pts[5]); g.stroke();
   }
 
   paintTile(tx, ty) {
@@ -114,6 +137,7 @@ export class View {
         else { m.beginPath(); m.arc(x, y, PX * 0.16, 0, 7); m.fillStyle = KINDS[kind].bloom; m.fill(); }
       }
     }
+    for (const o of this.rocks) if (o.x + o.r + 1.5 > x0 && o.x - o.r - 1.5 < x0 + TILE && o.y + o.r + 1.5 > y0 && o.y - o.r - 1.5 < y0 + TILE) this.paintRock(m, o);
     m.restore();
   }
 
@@ -135,7 +159,7 @@ export class View {
     const f = this.round.figures[e.id], calm = this.calm.matches;
     const burst = (x, y, n, color, v) => { for (let i = 0; i < (calm ? n / 4 : n) && this.sparks.length < 260; i++) { const a = Math.random() * 6.283, s = v * (0.3 + Math.random()); this.sparks.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1, fade: 0.8 + Math.random() * 1.1, r: 0.1 + Math.random() * 0.18, color }); } };
     if (e.type === 'claim' && e.cells.length) {
-      if (!calm) this.waves.push({ cells: e.cells.length > 900 ? e.cells.filter((_, i) => i % 2 === 0) : e.cells, x: e.x, y: e.y, t: 0, color: KINDS[f.kind].light });
+      if (!calm) this.waves.push({ cells: e.cells, x: e.x, y: e.y, t: 0, color: KINDS[f.kind].light });
       if (e.id === 0 && !this.round.demo) this.texts.push({ text: `+${e.cells.length}`, x: e.x, y: e.y - 1.5, t: 0, big: e.cells.length > 150 });
     }
     if (e.type === 'out') { burst(e.x, e.y, 34, KINDS[f.kind].light, 9); if (e.id === 0 && !calm && !this.round.demo) this.shake = 1; if (e.by === 0 && !this.round.demo) this.texts.push({ text: `${KINDS[f.kind].name} erlischt!`, x: e.x, y: e.y - 1.5, t: 0 }); }
@@ -151,6 +175,7 @@ export class View {
     const zoomTo = drift ? 0.86 : 1 / (1 + Math.min(0.3, round.share(me) * 0.7)), k = 1 - Math.exp(-dt * (me.dead > 0 ? 2.2 : 7));
     const tx = drift ? SIZE / 2 + Math.cos(this.clock * 0.05) * 20 : mix(me.px, me.x), ty = drift ? SIZE / 2 + Math.sin(this.clock * 0.07) * 20 : mix(me.py, me.y);
     cam.x += (tx - cam.x) * (drift ? 1 - Math.exp(-dt) : k); cam.y += (ty - cam.y) * (drift ? 1 - Math.exp(-dt) : k); cam.zoom += (zoomTo - cam.zoom) * (1 - Math.exp(-dt * 1.5));
+    if (drift && this.calm.matches) { cam.x = cam.y = SIZE / 2; cam.zoom = zoomTo; }
     const s = Math.sqrt(w * h) / 36 * cam.zoom; this.scale = s;
     this.shake = Math.max(0, this.shake - dt * 2.5);
     const jx = Math.sin(this.clock * 71) * this.shake * 0.35, jy = Math.cos(this.clock * 83) * this.shake * 0.35;
@@ -208,7 +233,7 @@ export class View {
     for (const o of this.texts) {
       const p = o.t / 1.3, size = (o.big ? 34 : 23) * this.dpr;
       c.globalAlpha = Math.min(1, (1 - p) * 2.5); c.font = `800 ${size}px "Alegreya Sans",sans-serif`;
-      const x = Math.max(70 * this.dpr, Math.min(w - 70 * this.dpr, (o.x - left) * s)), y = (o.y - top) * s - p * 46 * this.dpr;
+      const x = Math.max(70 * this.dpr, Math.min(w - 70 * this.dpr, (o.x - left) * s)), y = Math.max(110 * this.dpr, Math.min(h - 40 * this.dpr, (o.y - top) * s)) - p * 46 * this.dpr;
       c.lineWidth = size * 0.2; c.strokeStyle = '#12211c'; c.strokeText(o.text, x, y); c.fillStyle = '#f6f9c4'; c.fillText(o.text, x, y);
     }
     c.globalAlpha = 1;
