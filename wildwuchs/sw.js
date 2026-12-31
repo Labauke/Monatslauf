@@ -1,7 +1,7 @@
 /* Wildwuchs – Service Worker. Alles kommt aus dem Cache, immer als kompletter Satz einer Version.
    Bei JEDER Änderung am Spiel VERSION erhöhen, sonst bekommt niemand das Update. Es gilt ab dem nächsten Start.
    Neue Dateien zusätzlich in SHELL eintragen. */
-const PREFIX = 'wildwuchs-', VERSION = PREFIX + 'v4';
+const PREFIX = 'wildwuchs-', VERSION = PREFIX + 'v5';
 const SHELL = [
   './', './index.html', './css/game.css', './manifest.webmanifest',
   './js/game.js', './js/core.js', './js/bots.js', './js/render.js', './js/creatures.js', './js/plants.js', './js/sound.js', './js/storage.js',

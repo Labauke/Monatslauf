@@ -186,3 +186,37 @@ test('Runde Insel: eine einzige schnelle Uferrunde nimmt nicht die ganze Insel e
   }
   assert.ok(longest <= DISC_LINE); assert.ok(turned >= 6.6); assert.ok(r.share(me) < 0.6, `Anteil ${r.share(me)}`); consistent(r);
 });
+
+/** Figur am Rand, die schon in Richtung s (1 oder -1) gleitet. */
+function onRim(tempo, s) {
+  const r = new Round({ seed: 3, mode: 'quiet', disc: true, tempo }), me = r.figures[0], C = SIZE / 2;
+  r.items.length = 0; r.itemClock = 1e9; me.moving = true; r.placeAt(me, C + RIM - 0.5, C);
+  const at = () => Math.atan2(me.y - C, me.x - C), radius = () => Math.hypot(me.x - C, me.y - C);
+  me.angle = me.want = s * 1.2;
+  /** Ein Schritt; liefert die Bewegung am Rand entlang, positiv = in Richtung s. */
+  const go = () => { const a = at(); r.step(1 / 60); r.events.length = 0; return (((at() - a + 9.4248) % 6.2832) - 3.1416) * s; };
+  for (let k = 0; k < 40; k++) { me.want = at() + s * 1.2; go(); }
+  return { r, me, at, radius, go };
+}
+test('Runder Rand: stiller, träger oder zittriger Daumen kehrt nicht um und bleibt nicht hängen', () => {
+  for (const tempo in TEMPOS) for (const s of [1, -1]) {
+    const still = onRim(tempo, s);
+    for (let k = 0; k < 240; k++) assert.ok(still.go() > 0.001, `${tempo} still: Umkehr nach ${k} Schritten`);
+    const slow = onRim(tempo, s), past = [];
+    for (let k = 0; k < 400; k++) { // Daumen hinkt 0,5 s hinterher und wackelt um ±17 Grad
+      past.push(slow.at() + s * 0.35); slow.me.want = past[Math.max(0, past.length - 30)] + Math.sin(k * 0.9) * 0.3;
+      assert.ok(slow.go() > 0.001, `${tempo} träge: Umkehr nach ${k} Schritten`);
+    }
+  }
+});
+test('Runder Rand: gerade aufs Meer zu hält niemand an', () => {
+  const { r, me, go } = onRim('fast', 1); me.rush = 0; me.want = me.angle = Math.atan2(me.y - SIZE / 2, me.x - SIZE / 2);
+  for (let k = 0; k < 5; k++) go(); assert.ok(Math.abs(go()) > 0.001); consistent(r);
+});
+test('Runder Rand: bewusstes Umlenken klappt sofort, nach innen und zurück', () => {
+  for (const s of [1, -1]) {
+    const back = onRim('rush', s); back.me.want = back.at() - s * 1.2; back.go(); let way = 0;
+    for (let k = 0; k < 10; k++) way += back.go(); assert.ok(way < 0, 'kehrt nicht um');
+    for (const inward of [0.3, 1, 1.6]) { const t = onRim('rush', s); t.me.want = t.at() + s * (Math.PI / 2 + inward); for (let k = 0; k < 20; k++) t.go(); assert.ok(t.radius() < RIM - 0.5, `klebt bei ${inward}`); }
+  }
+});

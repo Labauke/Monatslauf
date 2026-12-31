@@ -152,7 +152,7 @@ export class Round {
     for (let i = slots.length - 1; i > 0; i--) { const j = Math.floor(this.random() * (i + 1)); [slots[i], slots[j]] = [slots[j], slots[i]]; }
     this.figures = kinds.map((kind, id) => ({
       id, kind, bot: id > 0 || demo, x: 0, y: 0, px: 0, py: 0, angle: 0, want: 0, cell: 0, moving: true,
-      line: [], path: [], dead: 0, dew: 0, fog: 0, rush: 0, outAt: Infinity, area: 0, blooms: 0, circled: new Set(), stats: newStats(), brain: null,
+      line: [], path: [], dead: 0, dew: 0, fog: 0, rush: 0, hold: 0, outAt: Infinity, area: 0, blooms: 0, circled: new Set(), stats: newStats(), brain: null,
     }));
     this.figures.forEach((f, i) => {
       const [x, y] = this.startSpot(turn + slots[i] / kinds.length * 6.283);
@@ -260,12 +260,12 @@ export class Round {
   open(x, y) { return this.isLand(x, y) || (this.disc && Math.hypot(x - SIZE / 2, y - SIZE / 2) > RIM); }
   /** Runde Insel: am Ufer entlanggleiten und dabei schneller werden. Gibt false zurück, wenn f nicht am Rand ist. */
   glide(f, v, dt) {
-    const C = SIZE / 2, x = f.x - C, y = f.y - C;
-    if (Math.hypot(x + Math.cos(f.angle) * v, y + Math.sin(f.angle) * v) <= RIM) return false;
-    const at = Math.atan2(y, x), side = Math.sin(f.want - at);
-    // Zeigt der Finger fast gerade aufs Meer, bleibt die bisherige Richtung. Aus dem Stand hält man dort an.
-    const s = Math.abs(side) >= 0.17 ? Math.sign(side) : f.rush > 0 ? f.side || 1 : 0;
-    if (!s) return true;
+    const C = SIZE / 2, x = f.x - C, y = f.y - C, at = Math.atan2(y, x);
+    const keep = !f.bot && f.rush > 0 && Math.hypot(x, y) > RIM - 0.05 && this.keepsGliding(f, at);
+    if (!keep && Math.hypot(x + Math.cos(f.angle) * v, y + Math.sin(f.angle) * v) <= RIM) return false;
+    // Neu am Rand: dorthin, wohin gelenkt wird. Gerade aufs Meer zu entscheidet der Schwung, stehen bleibt niemand.
+    const side = Math.sin(f.want - at), s = keep ? f.side : Math.abs(side) >= 0.17 ? Math.sign(side) : f.rush > 0 && f.side || Math.sign(Math.sin(f.angle - at)) || 1;
+    if (!keep) f.hold = f.want;
     if (s !== f.side) f.rush = 0;
     f.side = s; f.rush = Math.min(1, f.rush + dt / 0.6);
     const to = at + s * v / RIM, cx = Math.cos(to), cy = Math.sin(to);
@@ -275,6 +275,16 @@ export class Round {
     const outer = Math.floor(C + cy * (DISC + 0.1)) * SIZE + Math.floor(C + cx * (DISC + 0.1));
     if (f.line.length && f.dead <= 0 && this.type[outer] === LAND && this.owner[outer] !== f.id) this.enter(f, outer);
     return true;
+  }
+
+  /** Am Rand ist man oft schneller als der eigene Daumen. Darum zählt nur bewusstes Umlenken:
+      f.hold merkt sich die letzte Lenkrichtung, die noch nach vorn zeigte. */
+  keepsGliding(f, at) {
+    const s = f.side, forward = Math.sin(f.want - at) * s >= 0, outward = Math.cos(f.want - at) >= 0;
+    if (forward && outward) { f.hold = f.want; return true; }
+    const turned = turnTo(f.hold, f.want) * s;      // positiv: in Fahrtrichtung mitgedreht
+    if (forward) return Math.abs(turned) < 0.12;     // nach innen gelenkt: Rand verlassen
+    return outward ? turned > -0.6 : Math.abs(turned) < 0.6;
   }
 
   /** Richtung entlang eines Hindernisses vor der Figur, oder null. Glättet die Stufen des Rasters. */
