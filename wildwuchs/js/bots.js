@@ -74,7 +74,7 @@ function homeward(round, f, field) {
     if (d < best) { best = d; near = i; }
   }
   if (near !== null && inSight(round, f, point(near))) return point(near);
-  let i = f.cell; // sonst dem Abstandsfeld folgen, das führt um Teiche herum
+  let i = f.cell; // sonst dem Abstandsfeld folgen, das führt um Buchten herum
   for (let n = 0; n < 4; n++) for (const d of DIRS) if (field[i + d] >= 0 && field[i + d] < field[i]) { i += d; break; }
   return point(i);
 }

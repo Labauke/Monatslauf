@@ -1,5 +1,5 @@
 /* Wildwuchs – Zeichnen. Boden und Bewuchs liegen auf zwei großen Bildern, neu gemalt werden nur geänderte Kacheln. */
-import { SIZE, CELLS, DISC, LAND, POND, ROCK, SEA, DURATION, cellNoise, rng } from './core.js';
+import { SIZE, CELLS, DISC, LAND, SEA, DURATION, cellNoise, rng } from './core.js';
 import { KINDS, drawCreature, drawTuft } from './creatures.js';
 import { PLANT, DEFAULT_PLANT, drawFlower } from './plants.js';
 
@@ -73,7 +73,7 @@ export class View {
   }
 
   paintGround() {
-    const { g, round } = this, { type, features } = round.island, r = rng(round.seed ^ 77), S = SIZE * PX;
+    const { g, round } = this, { type } = round.island, r = rng(round.seed ^ 77), S = SIZE * PX;
     g.fillStyle = SEA_COLOR; g.fillRect(0, 0, S, S);
     const layer = (pick, rad, color, lift = 0) => {
       g.beginPath();
@@ -99,28 +99,6 @@ export class View {
       else if (k < 0.42) { g.save(); g.translate(x, y); g.rotate(r() * 6); g.beginPath(); g.ellipse(0, 0, 6, 2.6, 0, 0, 7); g.fillStyle = r() < 0.5 ? '#6e4a2a' : '#54522c'; g.fill(); g.restore(); }
       else if (k < 0.45) { g.strokeStyle = 'rgba(110,130,80,.5)'; g.lineWidth = 1.6; g.beginPath(); for (const d of [-4, 0, 4]) { g.moveTo(x, y); g.lineTo(x + d, y - 8); } g.stroke(); }
     }
-    this.rocks = []; // liegen über dem Bewuchs, damit man sie immer sieht: siehe paintTile
-    for (const f of features) {
-      const inside = new Set(f.cells), pick = i => inside.has(i), cx = f.x * PX, cy = f.y * PX;
-      if (f.kind === POND) {
-        layer(pick, 1.05, '#1b1f1a'); layer(pick, 0.8, '#1f5e66'); layer(i => pick(i) && [1, -1, SIZE, -SIZE].every(d => inside.has(i + d)), 0.6, '#174a56');
-        for (let n = 0; n < f.r * 1.4; n++) { // Seerosenblätter
-          const a = r() * 6.3, d = Math.sqrt(r()) * f.r * 0.7 * PX, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d, t = r() * 6;
-          g.beginPath(); g.moveTo(x, y); g.arc(x, y, 5 + r() * 6, t, t + 5.6); g.fillStyle = r() < 0.5 ? '#3d7a4c' : '#2f6644'; g.fill();
-          if (r() < 0.3) { g.save(); g.translate(x, y); drawFlower(g, { petals: 7, shape: 'point', a: '#f7e6ee', b: '#d79ab4', core: '#f4c64a' }, 7); g.restore(); }
-        }
-        g.strokeStyle = 'rgba(190,235,230,.25)'; g.lineWidth = 2;
-        for (let n = 0; n < 3; n++) { g.beginPath(); g.arc(cx + (r() - 0.5) * f.r * PX, cy + (r() - 0.5) * f.r * PX, 6 + r() * 12, 3.6, 5.4); g.stroke(); }
-      } else {
-        const n = 8, pts = Array.from({ length: n }, (_, k) => { const a = k / n * 6.283 + r() * 0.35, d = (f.r + 0.35) * PX * (0.85 + r() * 0.25); return [cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.92]; });
-        this.rocks.push({ x: f.x, y: f.y, r: f.r, pts });
-      }
-    }
-  }
-  paintRock(g, { x, y, pts }) {
-    const cx = x * PX, cy = y * PX, poly = (dx, dy, k, color) => { g.beginPath(); for (const [x, y] of pts) g.lineTo(cx + (x - cx) * k + dx, cy + (y - cy) * k + dy); g.closePath(); g.fillStyle = color; g.fill(); };
-    poly(3, 7, 1.08, 'rgba(8,12,12,.55)'); poly(0, 0, 1, '#4a5257'); poly(-2, -4, 0.8, '#6d777a'); poly(-4, -7, 0.45, '#8b9594');
-    g.strokeStyle = 'rgba(20,26,28,.5)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(...pts[1]); g.lineTo(cx, cy); g.lineTo(...pts[5]); g.stroke();
   }
 
   paintTile(tx, ty) {
@@ -145,7 +123,6 @@ export class View {
       }
     }
     if (round.disc) m.restore();
-    for (const o of this.rocks) if (o.x + o.r + 1.5 > x0 && o.x - o.r - 1.5 < x0 + TILE && o.y + o.r + 1.5 > y0 && o.y - o.r - 1.5 < y0 + TILE) this.paintRock(m, o);
     m.restore();
   }
 
@@ -174,7 +151,7 @@ export class View {
       if (!calm && e.cells.length) this.waves.push({ cells: e.cells, x: e.x, y: e.y, t: 0, color: KINDS[this.round.figures[e.by].kind].light });
       burst(e.x, e.y, 34, KINDS[f.kind].light, 9); if (e.id === 0 && !calm && !this.round.demo) this.shake = 1; if (e.by === 0 && !this.round.demo) this.texts.push({ text: `${KINDS[f.kind].name} erlischt! +${e.cells.length}`, x: e.x, y: e.y - 1.5, t: 0, big: e.cells.length > 150 });
     }
-    if (e.type === 'item' || e.type === 'pond') burst(e.x, e.y, 18, e.kind === 'spore' ? '#e7f08a' : e.kind === 'fog' ? '#ded7ff' : '#aeeaff', 6);
+    if (e.type === 'item') burst(e.x, e.y, 18, e.kind === 'spore' ? '#e7f08a' : e.kind === 'fog' ? '#ded7ff' : '#aeeaff', 6);
     if (e.type === 'back') burst(e.x, e.y, 12, KINDS[f.kind].light, 4);
   }
 
@@ -297,7 +274,7 @@ export class View {
     const { round } = this, c = el.getContext('2d'), img = this.mapData ??= c.createImageData(SIZE, SIZE), d = img.data;
     const rgb = this.mapColors ??= Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, [1, 3, 5].map(i => parseInt(v.color.slice(i, i + 2), 16))]));
     for (let i = 0; i < CELLS; i++) {
-      const o = round.owner[i], t = round.type[i], p = i * 4, col = o >= 0 ? rgb[round.figures[o].kind] : t === LAND ? [64, 60, 48] : t === ROCK ? [120, 130, 132] : t === POND ? [40, 110, 122] : null;
+      const o = round.owner[i], t = round.type[i], p = i * 4, col = o >= 0 ? rgb[round.figures[o].kind] : t === LAND ? [64, 60, 48] : null;
       if (col) { d[p] = col[0]; d[p + 1] = col[1]; d[p + 2] = col[2]; d[p + 3] = 255; } else d[p + 3] = 0;
     }
     c.putImageData(img, 0, 0);

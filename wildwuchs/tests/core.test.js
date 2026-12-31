@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Round, makeIsland, weekKey, hash, SHAPES, SIZE, CELLS, LAND, SEA, POND, DURATION, DEAD_TIME, QUIET_LINE, RIM, WIND, TEMPOS, DISC_LINE, BLOOM_MIN, BLOOM_SPREAD } from '../js/core.js';
+import { Round, makeIsland, weekKey, hash, SHAPES, SIZE, CELLS, LAND, SEA, DURATION, DEAD_TIME, QUIET_LINE, RIM, WIND, TEMPOS, DISC_LINE, BLOOM_MIN, BLOOM_SPREAD } from '../js/core.js';
 
 const at = (x, y) => Math.floor(y) * SIZE + Math.floor(x);
 /** Leere Testinsel: 60 × 60 Felder Land ab (30, 30), Figuren an festen Plätzen, Gegner stehen still. */
 function field(mode = 'night') {
   const r = new Round({ seed: 1, mode });
   r.type.fill(SEA); for (let y = 30; y < 90; y++) for (let x = 30; x < 90; x++) r.type[at(x, y)] = LAND;
-  r.island.features.length = 0; r.island.land = 3600;
+  r.island.land = 3600;
   r.owner.fill(-1); r.trail.fill(-1); r.bloom.fill(0); r.items.length = 0; r.itemClock = 1e9;
   r.figures.forEach((f, i) => { f.area = f.blooms = 0; f.bot = false; f.moving = false; r.settle(f, 40.5 + (i % 3) * 20, 40.5 + Math.floor(i / 3) * 25, 3); });
   return r;
@@ -97,12 +97,25 @@ test('Wer kein Grün mehr hat, erlischt und bekommt ein neues Startfeld', () => 
   assert.ok(foe.area > 0); consistent(r);
 });
 
-test('Teich umrunden zählt einmal und gibt Tau', () => {
-  const r = field(), me = r.figures[0], cells = [at(47, 47), at(48, 47)];
-  for (const i of cells) r.type[i] = POND; r.island.features.push({ kind: POND, x: 48, y: 47.5, r: 1, cells });
-  walk(r, me, [52.5, 40.5], [52.5, 52.5], [40.5, 52.5], [40.5, 40.5]);
-  assert.equal(me.stats.ponds, 1); assert.ok(me.dew > 0);
-  walk(r, me, [40.5, 56.5], [44.5, 56.5], [44.5, 50.5]); assert.equal(me.stats.ponds, 1); consistent(r);
+test('Neuanfang nie in fremdem Grün, auch wenn nur noch wenig frei ist', () => {
+  for (const [hole, rad] of [[10, 4], [5, 2], [3, 1]]) {
+    const r = field(), me = r.figures[0], foe = r.figures[1];
+    for (let y = 30; y < 90; y++) for (let x = 30; x < 90; x++) if (!(x >= 70 && x < 70 + hole && y >= 75 && y < 75 + hole)) { const i = at(x, y); if (r.owner[i] < 0) r.setOwner(i, 1); }
+    r.extinguish(me, foe); assert.equal(me.dead, DEAD_TIME); const before = foe.area;
+    for (let t = 0; t < DEAD_TIME + 0.1; t += 1 / 60) r.step(1 / 60);
+    assert.equal(me.dead, 0); assert.equal(foe.area, before, 'fremdes Grün überschrieben'); assert.ok(me.area >= 5 && me.x > 70 && me.y > 75, `Radius ${rad}`); consistent(r);
+  }
+});
+test('Alles belegt: Wer erlischt, ist endgültig raus', () => {
+  const full = () => { const r = field(); for (let i = 0; i < CELLS; i++) if (r.type[i] === LAND && r.owner[i] < 0) r.setOwner(i, 2); return r; };
+  const a = full(); a.extinguish(a.figures[3], a.figures[2]); assert.equal(a.figures[3].dead, Infinity);
+  a.step(1 / 60); assert.equal(a.over, false, 'Runde läuft für die anderen weiter');
+  a.extinguish(a.figures[0], a.figures[2]); a.step(1 / 60); assert.equal(a.over, true); assert.equal(a.figures[0].outAt < Infinity, true); consistent(a);
+  // Erst frei, dann während der Wartezeit zugewachsen
+  const b = field(); b.extinguish(b.figures[0], b.figures[1]); assert.equal(b.figures[0].dead, DEAD_TIME);
+  for (let i = 0; i < CELLS; i++) if (b.type[i] === LAND && b.owner[i] < 0) b.setOwner(i, 2);
+  for (let t = 0; t < DEAD_TIME + 0.1; t += 1 / 60) b.step(1 / 60);
+  assert.equal(b.over, true); assert.equal(b.figures[0].area, 0);
 });
 
 test('Spore draußen verbindet sich mit dem Faden', () => {
@@ -119,7 +132,7 @@ for (const level of ['calm', 'awake', 'wild']) for (const disc of [false, true])
       for (const f of r.figures) { assert.ok(r.isLand(f.x, f.y)); still[f.id] = f.dead > 0 || Math.hypot(f.x - f.px, f.y - f.py) > 0.001 ? 0 : still[f.id] + 1; assert.ok(still[f.id] < 60, `${f.kind} steckt fest`); }
       if (k % 300 === 0) consistent(r);
     }
-    assert.ok(Math.abs(r.time - DURATION) < 0.1); consistent(r);
+    assert.ok(Math.abs(r.time - DURATION) < 0.1 || r.figures[0].outAt < Infinity || r.figures.slice(1).every(f => f.outAt < Infinity)); consistent(r);
   }
 });
 

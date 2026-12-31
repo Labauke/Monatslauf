@@ -16,6 +16,6 @@ test('Gültiger Spielstand bleibt erhalten, Fremdes fliegt raus', () => {
 });
 test('Pflanzen: eindeutig, und eine leere Runde schaltet nur Harmloses frei', () => {
   assert.equal(new Set(PLANTS.map(p => p.id)).size, 12);
-  const none = { night: false, level: null, rank: 1, share: 1, deaths: 0, hits: 0, dew: 0, fog: 0, spore: 0, maxBlooms: 0, ponds: 0, rocks: 0, biggest: 0 };
+  const none = { night: false, level: null, rank: 1, share: 1, deaths: 0, hits: 0, dew: 0, fog: 0, spore: 0, maxBlooms: 0, glide: 0, taken: 0, biggest: 0 };
   assert.deepEqual(PLANTS.filter(p => p.test(none)), []);
 });

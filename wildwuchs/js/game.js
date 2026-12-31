@@ -130,7 +130,6 @@ function handle(e) {
     if (lesson === 1) { lesson = 2; lessonClock = 5.5; hint('Alles Umrundete gehört dir. Lass niemanden deinen Lichtfaden kreuzen!'); if (round.mode === 'quiet') hint('Alles Umrundete gehört dir. Zu lange Fäden verblassen, zieh lieber mehrere Bögen.'); state.learned = true; save(state); }
   }
   if (e.type === 'item' && mine) { sound.item(e.kind); buzz(15); }
-  if (e.type === 'pond' && mine) { sound.item('dew'); flash('Teich umrundet: Tau!'); }
   if (e.type === 'out') { if (mine) { if (lesson === 1) lesson = 0; sound.out(); buzz([60, 40, 90]); flash(`${KINDS[round.figures[e.by].kind].name} hat dein Grün übernommen`); } else if (e.by === 0) { sound.hit(); buzz([20, 30, 20]); } }
   if (e.type === 'fade' && mine) flash('Dein Faden ist zu lang und verblasst am Anfang');
   if (e.type === 'back' && mine) sound.back();
@@ -148,7 +147,7 @@ function finish() {
   if (r.night) {
     state.nights++; if (r.rank === 1) state.wins++;
     title = r.rank === 1 ? 'Die Nacht gehört dir' : r.lost ? 'Erloschen' : `Platz ${r.rank}`;
-    if (r.lost) info.push(`Nach ${clockText(r.time)} war Schluss, dein Grün gehört jetzt jemand anderem.`);
+    if (r.lost) info.push(`Nach ${clockText(r.time)} war Schluss, dein Grün gehört jetzt jemand anderem.${round.restart ? ' Für einen Neuanfang war kein Land mehr frei.' : ''}`);
     else if (r.time < DURATION - 0.1) info.push('Alle anderen sind erloschen.');
     const [table, key] = plan.type === 'week' ? [state.weeks, plan.week + TEMPO_KEYS[plan.tempo]] : plan.type === 'free' ? [state.best, plan.level + (plan.disc ? '-rund' : '') + (plan.restart === false ? '-einleben' : '') + TEMPO_KEYS[plan.tempo]] : [null];
     if (plan.goal) info.push(r.points > plan.goal ? `Herausforderung gewonnen: ${num(r.points)} gegen ${num(plan.goal)} Punkte!` : `Noch nicht geschlagen: Dir ${plan.goal === r.points ? 'fehlt' : 'fehlen'} ${points(plan.goal - r.points + 1)}.`);
