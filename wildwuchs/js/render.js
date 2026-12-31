@@ -183,7 +183,7 @@ export class View {
     this.markChanges();
     const me = round.figures[0], mix = (a, b) => a + (b - a) * alpha;
     // Kamera: folgt weich, zoomt mit wachsendem Gebiet leicht heraus
-    const zoomTo = drift ? 0.86 : 1 / (1 + Math.min(0.3, round.share(me) * 0.7)), k = 1 - Math.exp(-dt * (me.dead > 0 ? 2.2 : 7));
+    const zoomTo = drift ? 0.86 : 1 / (1 + Math.min(0.3, round.share(me) * 0.7) + me.rush * 0.3), k = 1 - Math.exp(-dt * (me.dead > 0 ? 2.2 : 7 * round.speed / 9 * (1 + me.rush * 1.2)));
     const tx = drift ? SIZE / 2 + Math.cos(this.clock * 0.05) * 20 : mix(me.px, me.x), ty = drift ? SIZE / 2 + Math.sin(this.clock * 0.07) * 20 : mix(me.py, me.y);
     cam.x += (tx - cam.x) * (drift ? 1 - Math.exp(-dt) : k); cam.y += (ty - cam.y) * (drift ? 1 - Math.exp(-dt) : k); cam.zoom += (zoomTo - cam.zoom) * (1 - Math.exp(-dt * 1.5));
     if (drift && this.calm.matches) { cam.x = cam.y = SIZE / 2; cam.zoom = zoomTo; }

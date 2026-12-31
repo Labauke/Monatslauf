@@ -27,14 +27,14 @@ export function think(round, f, dt) {
   const b = f.brain ??= { clock: round.random() * L.react, mode: 'plan', goals: [], field: null, stuck: 0, best: Infinity, pace: T.pace, phase: round.random() * 6 };
   b.clock -= dt;
   if (b.clock > 0) return;
-  b.clock = L.react * (0.8 + round.random() * 0.4);
+  b.clock = L.react * (0.8 + round.random() * 0.4) * 9 / round.speed; // schnelleres Spiel, schnellere Reaktion
 
   const out = f.line.length > 0;
   let home = 0;
   if (out) {
     b.field = homeField(round, f.id, b.field);
     home = b.field[f.cell] < 0 ? 40 : b.field[f.cell];
-    if (b.mode !== 'home' && (inDanger(round, f, home, T) || f.line.length > (T.depth[1] + T.width[1]) * 2.4 || round.left * 9 < home * 1.3 + 4)) b.mode = 'home';
+    if (b.mode !== 'home' && (inDanger(round, f, home, T) || f.line.length > (T.depth[1] + T.width[1]) * 2.4 || round.left * round.speed < home * 1.3 + 4)) b.mode = 'home';
   } else if (b.mode === 'home') { b.mode = 'plan'; b.goals = []; }
   if (b.mode === 'home') { steer(round, f, homeward(round, f, b.field), 0); return; }
 
@@ -86,7 +86,7 @@ function inSight(round, a, b) {
 }
 
 function inDanger(round, f, home, T) {
-  if (f.fog > home / 8) return false;
+  if (f.fog > home / (round.speed * 0.9)) return false;
   for (const e of round.figures) {
     if (e === f || e.dead > 0) continue;
     let near = dist(e, f);

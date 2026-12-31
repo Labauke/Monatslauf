@@ -8,6 +8,8 @@ import { load, save } from './storage.js';
 
 const $ = s => document.querySelector(s);
 const STEP = 1 / 60;
+const TEMPO_KEYS = { easy: '', fast: '-schnell', rush: '-rasant' }; // Rekorde ohne Zusatz stammen aus der Zeit vor der Tempowahl
+const quietKey = (disc, tempo) => `insel${disc ? '-rund' : ''}${TEMPO_KEYS[tempo]}`;
 const LEVEL_NAMES = { calm: 'Ruhig', awake: 'Wach', wild: 'Wild' };
 const num = n => Math.round(n).toLocaleString('de-DE');
 const points = n => `${num(n)} ${Math.round(n) === 1 ? 'Punkt' : 'Punkte'}`;
@@ -25,9 +27,9 @@ const duel = (() => {
   const q = new URLSearchParams(location.search), island = q.get('insel') || '', goal = Number(q.get('ziel'));
   if (!/^[0-9a-z]{1,7}$/.test(island) || !Number.isInteger(goal) || goal < 1 || goal > 30000) return null;
   const level = Object.keys(LEVEL_NAMES).includes(q.get('stufe')) ? q.get('stufe') : 'awake';
-  return { type: 'duel', seed: parseInt(island, 36) >>> 0, level, goal, disc: q.get('rund') === '1', restart: q.get('neustart') !== '0' };
+  return { type: 'duel', seed: parseInt(island, 36) >>> 0, level, goal, disc: q.get('rund') === '1', restart: q.get('neustart') !== '0', tempo: Object.hasOwn(TEMPO_KEYS, q.get('tempo') ?? '') ? q.get('tempo') : 'easy' };
 })();
-const duelLink = ({ seed, level, disc, restart }, goal) => { const u = new URL(location.href); u.hash = ''; u.search = new URLSearchParams({ insel: seed.toString(36), stufe: level, ziel: goal, ...(disc ? { rund: 1 } : {}), ...(restart === false ? { neustart: 0 } : {}) }); return u.href; };
+const duelLink = ({ seed, level, disc, restart, tempo }, goal) => { const u = new URL(location.href); u.hash = ''; u.search = new URLSearchParams({ insel: seed.toString(36), stufe: level, ziel: goal, tempo, ...(disc ? { rund: 1 } : {}), ...(restart === false ? { neustart: 0 } : {}) }); return u.href; };
 
 /* ---------- Kleine Bilder ---------- */
 function icon(kind, size = 72, scale = 0.27) {
@@ -55,15 +57,15 @@ function closeDialog() { menuTexts(); show('menu'); opener?.focus({ preventScrol
 
 /** Menütexte, die von den Einstellungen abhängen. */
 function menuTexts() {
-  const { disc } = state.settings, quiet = disc ? state.quietDisc : state.quietTime;
+  const { disc, tempo } = state.settings, quiet = state.quiet[quietKey(disc, tempo)], week = weekKey(), best = state.weeks[week + TEMPO_KEYS[tempo]];
+  $('#playWeek span').textContent = `${islandName(hash(week))} · ${best ? `dein Rekord: ${num(best)} Punkte` : 'noch kein Rekord'}`;
   $('#playFree span').textContent = (disc ? 'Rund, mit Uferwind' : 'Jedes Mal eine neue') + (state.settings.restart ? '' : ', nur ein Leben');
   $('#playQuiet span').textContent = quiet ? `Ohne Gegner und Uhr · Bestzeit ${clockText(quiet)}` : 'Ohne Gegner und Uhr';
 }
 let demoRun = 0;                         // zählt hoch, sobald eine vorbereitete Hintergrundrunde nicht mehr gebraucht wird
 function showMenu() {
   phase = 'menu'; plan = null; round = null; releaseWake();
-  const week = weekKey(), seed = hash(week), best = state.weeks[week];
-  $('#playWeek span').textContent = `${islandName(seed)} · ${best ? `dein Rekord: ${num(best)} Punkte` : 'noch kein Rekord'}`;
+  const seed = hash(weekKey());
   menuTexts();
   $('#playDuel').hidden = !duel;
   $('#playWeek').classList.toggle('main', !duel);
@@ -86,7 +88,7 @@ function prepareDemo(demo) {
 /* ---------- Runde ---------- */
 function begin(next) {
   plan = next; demoRun++; sound.unlock(); sound.tap();
-  round = new Round({ seed: plan.seed, level: plan.level, disc: !!plan.disc, restart: plan.restart !== false, mode: plan.type === 'quiet' ? 'quiet' : 'night' });
+  round = new Round({ seed: plan.seed, level: plan.level, disc: !!plan.disc, restart: plan.restart !== false, tempo: plan.tempo, mode: plan.type === 'quiet' ? 'quiet' : 'night' });
   round.figures[0].moving = false;
   view.start(round, state.bloom); view.cam.zoom = 1.25;
   phase = 'ready'; acc = 0; warnClock = 0; wasOut = windy = false; lastTick = 0; lesson = state.learned ? 9 : 0; lessonClock = 0;
@@ -97,10 +99,10 @@ function begin(next) {
   if (plan.goal) $('#target').textContent = `Ziel: ${num(plan.goal)}`;
   keepAwake();
 }
-const beginWeek = () => { const week = weekKey(); begin({ type: 'week', seed: hash(week), level: 'awake', week }); };
+const beginWeek = () => { const week = weekKey(); begin({ type: 'week', seed: hash(week), level: 'awake', week, tempo: state.settings.tempo }); };
 const randomSeed = () => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0]; };
-const beginFree = () => begin({ type: 'free', seed: randomSeed(), level: state.level, disc: state.settings.disc, restart: state.settings.restart });
-const beginQuiet = () => begin({ type: 'quiet', seed: randomSeed(), level: 'calm', disc: state.settings.disc });
+const beginFree = () => begin({ type: 'free', seed: randomSeed(), level: state.level, disc: state.settings.disc, restart: state.settings.restart, tempo: state.settings.tempo });
+const beginQuiet = () => begin({ type: 'quiet', seed: randomSeed(), level: 'calm', disc: state.settings.disc, tempo: state.settings.tempo });
 function again() { if (plan.type === 'free') beginFree(); else if (plan.type === 'quiet') beginQuiet(); else if (plan.type === 'week') beginWeek(); else begin(plan); }
 
 function launch(angle) {
@@ -130,6 +132,7 @@ function handle(e) {
   if (e.type === 'item' && mine) { sound.item(e.kind); buzz(15); }
   if (e.type === 'pond' && mine) { sound.item('dew'); flash('Teich umrundet: Tau!'); }
   if (e.type === 'out') { if (mine) { if (lesson === 1) lesson = 0; sound.out(); buzz([60, 40, 90]); flash(`${KINDS[round.figures[e.by].kind].name} hat dein Grün übernommen`); } else if (e.by === 0) { sound.hit(); buzz([20, 30, 20]); } }
+  if (e.type === 'fade' && mine) flash('Dein Faden ist zu lang und verblasst am Anfang');
   if (e.type === 'back' && mine) sound.back();
   if (e.type === 'end') { phase = 'ending'; endClock = 1.4; updateHud(); hint(''); $('#hud').classList.remove('warn'); sound.end(round.mode === 'quiet' || round.ranking()[0].id === 0); }
 }
@@ -147,7 +150,7 @@ function finish() {
     title = r.rank === 1 ? 'Die Nacht gehört dir' : r.lost ? 'Erloschen' : `Platz ${r.rank}`;
     if (r.lost) info.push(`Nach ${clockText(r.time)} war Schluss, dein Grün gehört jetzt jemand anderem.`);
     else if (r.time < DURATION - 0.1) info.push('Alle anderen sind erloschen.');
-    const [table, key] = plan.type === 'week' ? [state.weeks, plan.week] : plan.type === 'free' ? [state.best, plan.level + (plan.disc ? '-rund' : '') + (plan.restart === false ? '-einleben' : '')] : [null];
+    const [table, key] = plan.type === 'week' ? [state.weeks, plan.week + TEMPO_KEYS[plan.tempo]] : plan.type === 'free' ? [state.best, plan.level + (plan.disc ? '-rund' : '') + (plan.restart === false ? '-einleben' : '') + TEMPO_KEYS[plan.tempo]] : [null];
     if (plan.goal) info.push(r.points > plan.goal ? `Herausforderung gewonnen: ${num(r.points)} gegen ${num(plan.goal)} Punkte!` : `Noch nicht geschlagen: Dir ${plan.goal === r.points ? 'fehlt' : 'fehlen'} ${points(plan.goal - r.points + 1)}.`);
     if (table) {
       const old = table[key] || 0;
@@ -156,8 +159,8 @@ function finish() {
     }
   } else {
     title = 'Alles ist zugewachsen';
-    const t = Math.ceil(r.time), quietKey = plan.disc ? 'quietDisc' : 'quietTime';
-    if (!state[quietKey] || t < state[quietKey]) { info.push(state[quietKey] ? `Neue Bestzeit: ${clockText(t)}.` : `Geschafft in ${clockText(t)}.`); state[quietKey] = t; } else info.push(`Geschafft in ${clockText(t)}, Bestzeit ${clockText(state[quietKey])}.`);
+    const t = Math.ceil(r.time), key = quietKey(plan.disc, plan.tempo);
+    if (!state.quiet[key] || t < state.quiet[key]) { info.push(state.quiet[key] ? `Neue Bestzeit: ${clockText(t)}.` : `Geschafft in ${clockText(t)}.`); state.quiet[key] = t; } else info.push(`Geschafft in ${clockText(t)}, Bestzeit ${clockText(state.quiet[key])}.`);
   }
   const fresh = PLANTS.filter(p => !state.plants.includes(p.id) && p.test(r));
   state.plants.push(...fresh.map(p => p.id));
@@ -231,7 +234,7 @@ function watch(dt) {
   if (hintTimer > 0 && (hintTimer -= dt) <= 0) hint(lesson === 0 ? 'Flieg aus deinem Grün hinaus' : '');
   // Warnung: Gegner nahe am eigenen Faden
   let danger = false;
-  if (out && me.fog <= 0) for (const f of round.figures) if (f.id && f.dead <= 0 && !danger) for (let k = 0; k < me.path.length && !danger; k += 2) danger = Math.hypot(me.path[k].x - f.x, me.path[k].y - f.y) < 4.5;
+  if (out && me.fog <= 0) for (const f of round.figures) if (f.id && f.dead <= 0 && !danger) for (let k = 0; k < me.path.length && !danger; k += 2) danger = Math.hypot(me.path[k].x - f.x, me.path[k].y - f.y) < round.speed / 2;
   $('#hud').classList.toggle('warn', danger);
   warnClock -= dt;
   if (danger && warnClock <= 0) { warnClock = 1.6; sound.warn(); buzz(12); }
@@ -335,6 +338,7 @@ function drawPlants() {
 
 document.querySelectorAll('[name=level]').forEach(r => { r.checked = r.value === state.level; r.addEventListener('change', () => { state.level = r.value; save(state); }); });
 document.querySelectorAll('[name=steer]').forEach(r => { r.checked = r.value === state.settings.steer; r.addEventListener('change', () => { state.settings.steer = r.value; save(state); }); });
+document.querySelectorAll('[name=tempo]').forEach(r => { r.checked = r.value === state.settings.tempo; r.addEventListener('change', () => { state.settings.tempo = r.value; save(state); sound.tap(); }); });
 $('#setSound').checked = state.settings.sound; $('#setSound').addEventListener('change', e => { state.settings.sound = e.target.checked; sound.setOn(e.target.checked); save(state); });
 $('#setDisc').checked = state.settings.disc; $('#setDisc').addEventListener('change', e => { state.settings.disc = e.target.checked; save(state); sound.tap(); });
 $('#setRestart').checked = state.settings.restart; $('#setRestart').addEventListener('change', e => { state.settings.restart = e.target.checked; save(state); sound.tap(); });

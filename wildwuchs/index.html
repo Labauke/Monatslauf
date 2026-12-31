@@ -41,7 +41,7 @@
     <button id="playWeek" class="play main"><b>Insel der Woche</b><span></span></button>
     <div class="free">
       <button id="playFree" class="play"><b>Freie Insel</b><span>Jedes Mal eine neue</span></button>
-      <fieldset id="levels"><legend>Gegner auf der freien Insel</legend>
+      <fieldset id="levels" class="seg"><legend>Gegner auf der freien Insel</legend>
         <label><input type="radio" name="level" value="calm"><span>Ruhig</span></label>
         <label><input type="radio" name="level" value="awake"><span>Wach</span></label>
         <label><input type="radio" name="level" value="wild"><span>Wild</span></label>
@@ -97,7 +97,7 @@
       <li>Wer erloschen ist, fängt woanders mit einem kleinen Fleck neu an. Für die Freie Insel kannst du das in den Einstellungen ausschalten.</li>
       <li>Jedes Feld zählt 1 Punkt. Nach rund 20 Sekunden blüht es und zählt 2.</li>
       <li>Wer bei Sonnenaufgang die meisten Punkte hat, gewinnt.</li>
-      <li>Auf runden Inseln macht dich der Uferwind schneller, solange du am Rand entlanggleitest. Du schaltest sie in den Einstellungen ein.</li>
+      <li>Auf runden Inseln macht dich der Uferwind mehr als doppelt so schnell, solange du am Rand entlanggleitest. Zu lange Fäden verblassen dort am Anfang. Du schaltest sie in den Einstellungen ein.</li>
       <li>In der Stillen Nacht bist du allein. Dort verblassen zu lange Fäden, du brauchst also mehrere Bögen.</li>
     </ul>
     <h3>Fundstücke</h3>
@@ -121,7 +121,12 @@
 <section id="settings" class="screen sheet" role="dialog" aria-modal="true" aria-labelledby="settingsT" hidden>
   <div class="box">
     <h2 id="settingsT" tabindex="-1">Einstellungen</h2>
-    <label class="switch"><span>Runde Insel<small>Am Ufer trägt dich der Wind: Wer am Rand entlanggleitet, wird schneller. Gilt für Freie Insel und Stille Nacht.</small></span><input type="checkbox" id="setDisc"></label>
+    <fieldset class="seg tempo"><legend>Tempo</legend>
+      <label><input type="radio" name="tempo" value="easy"><span>Gemütlich</span></label>
+      <label><input type="radio" name="tempo" value="fast"><span>Schnell</span></label>
+      <label><input type="radio" name="tempo" value="rush"><span>Rasant</span></label>
+    </fieldset>
+    <label class="switch"><span>Runde Insel<small>Wer am Rand entlanggleitet, wird vom Uferwind mehr als doppelt so schnell. Gilt für Freie Insel und Stille Nacht.</small></span><input type="checkbox" id="setDisc"></label>
     <label class="switch"><span>Neu anfangen<small>Wer erlischt, startet woanders ohne sein altes Grün. Ausgeschaltet hat jeder nur ein Leben. Gilt für die Freie Insel.</small></span><input type="checkbox" id="setRestart"></label>
     <label class="switch"><span>Klang</span><input type="checkbox" id="setSound"></label>
     <label class="switch" id="buzzRow"><span>Vibration</span><input type="checkbox" id="setBuzz"></label>

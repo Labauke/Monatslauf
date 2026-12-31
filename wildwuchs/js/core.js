@@ -5,14 +5,15 @@ import { think, BOT_KINDS, LEVELS } from './bots.js';
 export const SIZE = 128, CELLS = SIZE * SIZE;
 export const SEA = 0, LAND = 1, POND = 2, ROCK = 3;
 export const DURATION = 120;
-export const SPEED = 9;            // Felder pro Sekunde
+export const TEMPOS = { easy: 9, fast: 13, rush: 17 };  // Felder pro Sekunde, gilt für alle Figuren
 export const DEAD_TIME = 2.5;
 export const BLOOM_MIN = 17, BLOOM_SPREAD = 6;
 export const ITEMS = { dew: 5, spore: 0, fog: 6 };  // Wirkdauer in Sekunden
 export const QUIET_GOAL = 0.95;    // Stille Nacht: ab diesem Anteil ist die Insel geschafft
 export const QUIET_LINE = 160;     // Stille Nacht: längere Fäden verblassen am Anfang, sonst reicht eine Runde am Ufer
 export const DISC = 52, RIM = DISC - 0.6;  // Runde Insel: Radius und die Linie, auf der man am Ufer gleitet
-export const WIND = 0.55;          // Uferwind: höchstens so viel schneller
+export const WIND = 1.6;           // Uferwind: höchstens so viel schneller (1.6 = 2,6-faches Tempo)
+export const DISC_LINE = 260;      // Runde Insel: Fadenlänge, sonst gewinnt eine einzige schnelle Uferrunde alles
 const MAX_ITEMS = 4, ITEM_EVERY = 8;
 
 /* ---------- Zufall mit Startwert ---------- */
@@ -128,8 +129,10 @@ const turnTo = (from, to) => { const d = (to - from) % (Math.PI * 2); return ((d
 
 export class Round {
   /** mode: 'night' (mit Gegnern und Uhr) oder 'quiet' (allein, ohne Uhr). demo: auch Figur 0 steuert sich selbst. */
-  constructor({ seed, mode = 'night', level = 'awake', demo = false, disc = false, restart = true }) {
+  constructor({ seed, mode = 'night', level = 'awake', demo = false, disc = false, restart = true, tempo = 'easy' }) {
     this.seed = seed >>> 0; this.mode = mode; this.level = LEVELS[level] ? level : 'awake'; this.demo = demo;
+    this.tempo = TEMPOS[tempo] ? tempo : 'easy'; this.speed = TEMPOS[this.tempo];
+    this.maxLine = disc ? DISC_LINE : mode === 'quiet' ? QUIET_LINE : Infinity;
     this.restart = restart; // Darf man nach dem Erlöschen woanders neu anfangen?
     this.disc = disc; this.island = makeIsland(this.seed, disc);
     this.type = this.island.type;
@@ -231,12 +234,16 @@ export class Round {
     if (f.dead > 0) { f.dead -= dt; if (f.dead <= 0) this.revive(f); return; }
     f.dew = Math.max(0, f.dew - dt); f.fog = Math.max(0, f.fog - dt);
     if (!f.moving) return;
-    const d = turnTo(f.angle, f.want), max = 9 * dt;
-    f.angle += Math.max(-max, Math.min(max, d));
     const pace = f.bot ? LEVELS[this.level].pace * (f.brain?.pace ?? 1) : 1;
-    const v = SPEED * pace * (f.dew > 0 ? 1.45 : 1) * (1 + WIND * f.rush) * dt;
+    const v = this.speed * pace * (f.dew > 0 ? 1.45 : 1) * (1 + WIND * f.rush);
+    // Bei hohem Tempo in kleinen Schritten, damit kein Feld übersprungen wird
+    for (let n = Math.ceil(v * dt / 0.3), k = 0; k < n && f.dead <= 0; k++) this.advance(f, v * dt / n, dt / n);
+  }
+  advance(f, v, dt) {
+    const max = this.speed * dt;
+    f.angle += Math.max(-max, Math.min(max, turnTo(f.angle, f.want)));
     if (this.disc && this.glide(f, v, dt)) return;
-    f.rush = Math.max(0, f.rush - dt / 0.8);
+    f.rush = Math.max(0, f.rush - dt / 0.35);
     const slide = this.edge(f); if (slide !== null) f.angle = slide;
     // Enge Stellen: kleinste freie Abweichung suchen
     for (let off = 0; off <= 1.9; off += 0.16) for (const s of off ? [f.side || 1, -(f.side || 1)] : [1]) {
@@ -260,7 +267,7 @@ export class Round {
     const s = Math.abs(side) >= 0.17 ? Math.sign(side) : f.rush > 0 ? f.side || 1 : 0;
     if (!s) return true;
     if (s !== f.side) f.rush = 0;
-    f.side = s; f.rush = Math.min(1, f.rush + dt / 0.9);
+    f.side = s; f.rush = Math.min(1, f.rush + dt / 0.6);
     const to = at + s * v / RIM, cx = Math.cos(to), cy = Math.sin(to);
     f.angle = to + s * Math.PI / 2;
     this.travel(f, C + cx * RIM, C + cy * RIM);
@@ -312,7 +319,8 @@ export class Round {
     if (!f.line.length) f.path = [{ x: f.px, y: f.py }];
     if (this.trail[i] < 0) this.trail[i] = f.id;
     f.line.push(i);
-    if (this.mode === 'quiet' && f.line.length > QUIET_LINE) {
+    if (f.line.length > this.maxLine) {
+      if (!f.fading) { f.fading = true; this.events.push({ type: 'fade', id: f.id }); }
       const old = f.line.shift(); if (this.trail[old] === f.id) this.trail[old] = -1;
       while (f.path.length > 1 && this.trail[Math.floor(f.path[0].y) * SIZE + Math.floor(f.path[0].x)] !== f.id) f.path.shift();
     }
@@ -320,7 +328,7 @@ export class Round {
 
   clearLine(f) {
     for (const i of f.line) if (this.trail[i] === f.id) this.trail[i] = this.figures.find(o => o !== f && o.line.includes(i))?.id ?? -1;
-    f.line = []; f.path = [];
+    f.line = []; f.path = []; f.fading = false;
   }
 
   /** Faden geschlossen: Faden und alles Umrundete gehört jetzt f. */

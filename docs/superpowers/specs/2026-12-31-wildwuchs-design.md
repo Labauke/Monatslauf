@@ -23,7 +23,8 @@
 1. **Drei Spielarten:** Insel der Woche (für alle gleich, wechselt montags), Freie Insel (zufällig, drei Stufen), Stille Nacht (ohne Gegner und Uhr, lange Fäden verblassen).
 2. **Fünf Gegner mit eigenem Verhalten:** Schnecke (vorsichtig), Motte (fahrig, liebt Fundstücke), Hirschkäfer (jagt), Grille (weite Runden), Spinne (lauert am eigenen Revier). Jeder hat eine eigene Pflanzenart, damit man sie auch ohne Farbe unterscheidet.
 3. **Fundstücke:** Tau (schneller), Spore (Grün wächst sofort um dich), Nebel (Faden unverwundbar).
-4. **Inselformen:** rund, Sichel, Ring, Zwilling, dazu ein erzeugter Name. Einstellung „Runde Insel“: genauer Kreis mit Uferwind, am Rand gleitend bis zu 55 % schneller, eigene Rekorde. Die Insel der Woche bleibt für alle gleich.
+4. **Inselformen:** rund, Sichel, Ring, Zwilling, dazu ein erzeugter Name. Einstellung „Runde Insel“: genauer Kreis mit Uferwind, am Rand gleitend bis zum 2,6-fachen Tempo, Fäden höchstens 260 Felder lang, eigene Rekorde. Die Insel der Woche bleibt für alle gleich.
+   **Tempo:** Gemütlich, Schnell (Standard) oder Rasant, gilt für alle Figuren und Spielarten, mit eigenen Rekorden.
 5. **Herbarium:** 12 Pflanzen als Ziele. Gefundene lassen sich als eigene Blüte wählen.
 6. **Herausforderung per Link:** gleiche Insel, gleiche Stufe, Punktzahl zum Schlagen. Kein Server nötig.
 7. **Rekorde** je Woche und Stufe, nur auf dem Gerät.

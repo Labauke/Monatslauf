@@ -9,8 +9,9 @@ test('Kaputter Spielstand fällt auf Startwerte zurück', () => {
   }
 });
 test('Gültiger Spielstand bleibt erhalten, Fremdes fliegt raus', () => {
-  const s = clean({ settings: { sound: false, steer: 'point' }, level: 'wild', weeks: { '2026-W53': 900, 'x': 4, '2026-W52': -3 }, best: { wild: 12.7 }, plants: ['taukelch', 'taukelch', 'toString', 'nix'], bloom: 'taukelch', quiet: 200, learned: true });
+  const s = clean({ settings: { sound: false, steer: 'point' }, level: 'wild', weeks: { '2026-W53': 900, 'x': 4, '2026-W52': -3 }, best: { wild: 12.7 }, plants: ['taukelch', 'taukelch', 'toString', 'nix'], bloom: 'taukelch', quietTime: 200, learned: true });
   assert.deepEqual(s.weeks, { '2026-W53': 900 }); assert.deepEqual(s.plants, ['taukelch']); assert.equal(s.bloom, 'taukelch'); assert.equal(s.best.wild, 12); assert.equal(s.settings.steer, 'point');
+  assert.deepEqual(s.quiet, { insel: 200 }); assert.equal(s.settings.tempo, 'fast');
   assert.deepEqual(clean(JSON.parse(JSON.stringify(s))), s);
 });
 test('Pflanzen: eindeutig, und eine leere Runde schaltet nur Harmloses frei', () => {

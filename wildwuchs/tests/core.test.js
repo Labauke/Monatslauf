@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Round, makeIsland, weekKey, hash, SHAPES, SIZE, CELLS, LAND, SEA, POND, DURATION, DEAD_TIME, QUIET_LINE, RIM, WIND, SPEED, BLOOM_MIN, BLOOM_SPREAD } from '../js/core.js';
+import { Round, makeIsland, weekKey, hash, SHAPES, SIZE, CELLS, LAND, SEA, POND, DURATION, DEAD_TIME, QUIET_LINE, RIM, WIND, TEMPOS, DISC_LINE, BLOOM_MIN, BLOOM_SPREAD } from '../js/core.js';
 
 const at = (x, y) => Math.floor(y) * SIZE + Math.floor(x);
 /** Leere Testinsel: 60 × 60 Felder Land ab (30, 30), Figuren an festen Plätzen, Gegner stehen still. */
@@ -112,8 +112,8 @@ test('Spore draußen verbindet sich mit dem Faden', () => {
 });
 
 for (const level of ['calm', 'awake', 'wild']) for (const disc of [false, true]) test(`Ganze Nächte (${level}${disc ? ', rund' : ''}): Zählwerke stimmen, niemand steckt fest, niemand verlässt das Land`, () => {
-  for (let n = 0; n < (disc ? 2 : 4); n++) {
-    const r = new Round({ seed: hash(level + n), level, disc, demo: true }), still = r.figures.map(() => 0);
+  for (let n = 0; n < 3; n++) {
+    const r = new Round({ seed: hash(level + n), level, disc, tempo: ['easy', 'fast', 'rush'][n % 3], demo: true }), still = r.figures.map(() => 0);
     for (let k = 0; !r.over; k++) {
       r.step(1 / 60); r.events.length = r.changed.length = 0;
       for (const f of r.figures) { assert.ok(r.isLand(f.x, f.y)); still[f.id] = f.dead > 0 || Math.hypot(f.x - f.px, f.y - f.py) > 0.001 ? 0 : still[f.id] + 1; assert.ok(still[f.id] < 60, `${f.kind} steckt fest`); }
@@ -158,13 +158,13 @@ test('Stille Nacht: Faden verblasst, eine Uferrunde reicht nicht, mit mehreren B
 });
 
 test('Runde Insel: am Rand wird man schneller, innen wieder langsamer, und der Rand bleibt nicht kahl', () => {
-  for (const push of [0.2, 0.8, 1.3]) for (const s of [1, -1]) {
-    const r = new Round({ seed: 3, mode: 'quiet', disc: true }), me = r.figures[0], C = SIZE / 2;
+  for (const tempo in TEMPOS) for (const push of [0.2, 0.8, 1.3]) for (const s of [1, -1]) {
+    const r = new Round({ seed: 3, mode: 'quiet', disc: true, tempo }), me = r.figures[0], C = SIZE / 2;
     r.items.length = 0; r.itemClock = 1e9; me.moving = true;
     const radius = () => Math.hypot(me.x - C, me.y - C), speed = () => Math.hypot(me.x - me.px, me.y - me.py) * 60;
     r.placeAt(me, C + RIM - 1, C); me.angle = me.want = 0; let far = 0;
     for (let k = 0; k < 150; k++) { me.want = Math.atan2(me.y - C, me.x - C) + s * (Math.PI / 2 - push); r.step(1 / 60); assert.ok(radius() <= RIM + 1e-6); far = Math.max(far, speed()); }
-    assert.ok(Math.abs(far - SPEED * (1 + WIND)) < 0.2, `Tempo ${far}`); assert.ok(radius() > RIM - 0.01);
+    assert.ok(Math.abs(far - TEMPOS[tempo] * (1 + WIND)) < 0.3, `Tempo ${far}`); assert.ok(radius() > RIM - 0.01);
     const line = new Set(me.line), a = Math.atan2(me.y - C, me.x - C);
     for (let i = 0; i < CELLS; i++) {
       const x = i % SIZE + 0.5 - C, y = Math.floor(i / SIZE) + 0.5 - C, back = ((a - Math.atan2(y, x)) * s + 12.566) % 6.283;
@@ -174,4 +174,15 @@ test('Runde Insel: am Rand wird man schneller, innen wieder langsamer, und der R
     for (let k = 0; k < 70; k++) { me.want = Math.atan2(C - me.y, C - me.x); r.step(1 / 60); }
     assert.equal(me.rush, 0);
   }
+});
+
+test('Runde Insel: eine einzige schnelle Uferrunde nimmt nicht die ganze Insel ein', () => {
+  const r = new Round({ seed: 3, disc: true, tempo: 'rush' }), me = r.figures[0], C = SIZE / 2;
+  r.figures.slice(1).forEach(f => { f.bot = false; f.moving = false; }); r.items.length = 0; r.itemClock = 1e9;
+  let turned = 0, last = Math.atan2(me.y - C, me.x - C), longest = 0;
+  while (turned < 6.6 && r.time < 60) {
+    const a = Math.atan2(me.y - C, me.x - C); turned += Math.abs(((a - last + 9.4248) % 6.2832) - 3.1416); last = a;
+    me.want = a + 0.9; r.step(1 / 60); longest = Math.max(longest, me.line.length); r.events.length = 0;
+  }
+  assert.ok(longest <= DISC_LINE); assert.ok(turned >= 6.6); assert.ok(r.share(me) < 0.6, `Anteil ${r.share(me)}`); consistent(r);
 });

@@ -10,11 +10,11 @@ export function clean(raw) {
   const weeks = scores(d.weeks);
   const plants = [...new Set(Array.isArray(d.plants) ? d.plants : [])].filter(p => Object.hasOwn(PLANT, p));
   return {
-    settings: { sound: s.sound !== false, buzz: s.buzz !== false, disc: s.disc === true, restart: s.restart !== false, steer: s.steer === 'point' ? 'point' : 'swipe' },
+    settings: { sound: s.sound !== false, buzz: s.buzz !== false, disc: s.disc === true, restart: s.restart !== false, tempo: ['easy', 'fast', 'rush'].includes(s.tempo) ? s.tempo : 'fast', steer: s.steer === 'point' ? 'point' : 'swipe' },
     level: ['calm', 'awake', 'wild'].includes(d.level) ? d.level : 'awake',
-    weeks: Object.fromEntries(Object.keys(weeks).filter(k => /^\d{4}-W\d{2}$/.test(k)).sort().slice(-12).map(k => [k, weeks[k]])),
+    weeks: Object.fromEntries(Object.keys(weeks).filter(k => /^\d{4}-W\d{2}(-schnell|-rasant)?$/.test(k)).sort().slice(-36).map(k => [k, weeks[k]])),
     best: scores(d.best),
-    quietTime: count(d.quietTime), quietDisc: count(d.quietDisc),
+    quiet: { ...scores({ insel: d.quietTime, 'insel-rund': d.quietDisc }), ...scores(d.quiet) }, // ältere Stände hatten zwei einzelne Zeiten
     plants, bloom: plants.includes(d.bloom) ? d.bloom : null,
     nights: count(d.nights), wins: count(d.wins), learned: d.learned === true,
   };
