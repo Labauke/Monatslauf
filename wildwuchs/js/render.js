@@ -1,5 +1,5 @@
 /* Wildwuchs – Zeichnen. Boden und Bewuchs liegen auf zwei großen Bildern, neu gemalt werden nur geänderte Kacheln. */
-import { SIZE, CELLS, LAND, POND, ROCK, SEA, DURATION, cellNoise, rng } from './core.js';
+import { SIZE, CELLS, DISC, LAND, POND, ROCK, SEA, DURATION, cellNoise, rng } from './core.js';
 import { KINDS, drawCreature, drawTuft } from './creatures.js';
 import { PLANT, DEFAULT_PLANT, drawFlower } from './plants.js';
 
@@ -82,8 +82,14 @@ export class View {
     };
     const solid = i => type[i] !== SEA, coast = i => type[i] !== SEA && [1, -1, SIZE, -SIZE].some(d => type[i + d] === SEA);
     // Wasser wird zum Ufer hin heller, dann Schaum, Sand, Erde
+    if (round.disc) { // echte Kreise statt Felder
+      const ring = (rad, color, lift = 0) => { g.beginPath(); g.arc(S / 2, S / 2 + lift, rad * PX, 0, 7); g.fillStyle = color; g.fill(); };
+      ring(DISC + 5.2, '#0c2435'); ring(DISC + 3.4, '#103143'); ring(DISC + 2, '#1a4a58'); ring(DISC + 1.2, '#4f8a8c');
+      ring(DISC + 0.6, '#241a14', 7); ring(DISC + 0.6, '#8a7350'); ring(DISC - 0.5, '#2c2a21');
+    } else {
     layer(coast, 5.2, '#0c2435'); layer(coast, 3.4, '#103143'); layer(coast, 2, '#1a4a58');
     layer(coast, 1.35, '#4f8a8c'); layer(solid, 0.85, '#241a14', 7); layer(solid, 0.85, '#8a7350'); layer(i => type[i] !== SEA && !coast(i), 0.62, '#2c2a21');
+    }
     // Erde: Flecken, Kiesel, Laub
     for (let i = 0; i < CELLS; i++) {
       if (type[i] !== LAND || coast(i)) continue;
@@ -121,6 +127,7 @@ export class View {
     const { m, round } = this, { owner, bloom, figures } = round, x0 = tx * TILE, y0 = ty * TILE;
     m.save(); m.beginPath(); m.rect(x0 * PX, y0 * PX, TILE * PX, TILE * PX); m.clip();
     m.clearRect(x0 * PX, y0 * PX, TILE * PX, TILE * PX);
+    if (round.disc) { m.save(); m.beginPath(); m.arc(SIZE / 2 * PX, SIZE / 2 * PX, (DISC + 0.35) * PX, 0, 7); m.clip(); } // Bewuchs endet genau am runden Ufer
     const cells = [];
     for (let y = Math.max(0, y0 - 2); y < Math.min(SIZE, y0 + TILE + 2); y++) for (let x = Math.max(0, x0 - 2); x < Math.min(SIZE, x0 + TILE + 2); x++) if (owner[y * SIZE + x] >= 0) cells.push(y * SIZE + x);
     const spot = i => { const n = cellNoise(i); return [(i % SIZE + 0.5 + (n - 0.5) * 0.7) * PX, (Math.floor(i / SIZE) + 0.5 + (((n * 57) % 1) - 0.5) * 0.7) * PX, n]; };
@@ -137,6 +144,7 @@ export class View {
         else { m.beginPath(); m.arc(x, y, PX * 0.16, 0, 7); m.fillStyle = KINDS[kind].bloom; m.fill(); }
       }
     }
+    if (round.disc) m.restore();
     for (const o of this.rocks) if (o.x + o.r + 1.5 > x0 && o.x - o.r - 1.5 < x0 + TILE && o.y + o.r + 1.5 > y0 && o.y - o.r - 1.5 < y0 + TILE) this.paintRock(m, o);
     m.restore();
   }
@@ -162,7 +170,10 @@ export class View {
       if (!calm) this.waves.push({ cells: e.cells, x: e.x, y: e.y, t: 0, color: KINDS[f.kind].light });
       if (e.id === 0 && !this.round.demo) this.texts.push({ text: `+${e.cells.length}`, x: e.x, y: e.y - 1.5, t: 0, big: e.cells.length > 150 });
     }
-    if (e.type === 'out') { burst(e.x, e.y, 34, KINDS[f.kind].light, 9); if (e.id === 0 && !calm && !this.round.demo) this.shake = 1; if (e.by === 0 && !this.round.demo) this.texts.push({ text: `${KINDS[f.kind].name} erlischt!`, x: e.x, y: e.y - 1.5, t: 0 }); }
+    if (e.type === 'out') {
+      if (!calm && e.cells.length) this.waves.push({ cells: e.cells, x: e.x, y: e.y, t: 0, color: KINDS[this.round.figures[e.by].kind].light });
+      burst(e.x, e.y, 34, KINDS[f.kind].light, 9); if (e.id === 0 && !calm && !this.round.demo) this.shake = 1; if (e.by === 0 && !this.round.demo) this.texts.push({ text: `${KINDS[f.kind].name} erlischt! +${e.cells.length}`, x: e.x, y: e.y - 1.5, t: 0, big: e.cells.length > 150 });
+    }
     if (e.type === 'item' || e.type === 'pond') burst(e.x, e.y, 18, e.kind === 'spore' ? '#e7f08a' : e.kind === 'fog' ? '#ded7ff' : '#aeeaff', 6);
     if (e.type === 'back') burst(e.x, e.y, 12, KINDS[f.kind].light, 4);
   }
@@ -199,6 +210,7 @@ export class View {
     }
     c.globalAlpha = 1;
 
+    if (round.disc) this.drawWind();
     for (const f of round.figures) this.drawLine(f, mix(f.px, f.x), mix(f.py, f.y));
     for (const it of round.items) if (seen(it.x, it.y)) this.drawItem(it);
     for (const f of round.figures) {
@@ -233,7 +245,7 @@ export class View {
     for (const o of this.texts) {
       const p = o.t / 1.3, size = (o.big ? 34 : 23) * this.dpr;
       c.globalAlpha = Math.min(1, (1 - p) * 2.5); c.font = `800 ${size}px "Alegreya Sans",sans-serif`;
-      const x = Math.max(70 * this.dpr, Math.min(w - 70 * this.dpr, (o.x - left) * s)), y = Math.max(110 * this.dpr, Math.min(h - 40 * this.dpr, (o.y - top) * s)) - p * 46 * this.dpr;
+      const half = c.measureText(o.text).width / 2 + 10 * this.dpr, x = Math.max(half, Math.min(w - half, (o.x - left) * s)), y = Math.max(110 * this.dpr, Math.min(h - 40 * this.dpr, (o.y - top) * s)) - p * 46 * this.dpr;
       c.lineWidth = size * 0.2; c.strokeStyle = '#12211c'; c.strokeText(o.text, x, y); c.fillStyle = '#f6f9c4'; c.fillText(o.text, x, y);
     }
     c.globalAlpha = 1;
@@ -252,6 +264,25 @@ export class View {
     c.fillStyle = '#fff'; c.beginPath();
     for (let i = Math.floor(this.clock * 9) % 7; i < f.path.length; i += 7) blob(c, f.path[i].x, f.path[i].y, 0.2);
     c.fill(); c.globalAlpha = 1;
+  }
+
+  /** Uferwind: helle Striche ziehen ums Ufer, hinter schnellen Figuren wehen lange Schlieren. */
+  drawWind() {
+    const { c, round } = this, C = SIZE / 2, t = this.calm.matches ? 0 : this.clock;
+    c.lineCap = 'round'; c.strokeStyle = '#d9f3ea';
+    for (const [rad, dash, speed, alpha] of [[DISC + 1.5, [2.4, 5.6], 5, 0.4], [DISC + 2.5, [1.4, 8.6], 3.2, 0.22]]) {
+      c.beginPath(); c.arc(C, C, rad, 0, 6.2832); c.setLineDash(dash); c.lineDashOffset = -t * speed; c.lineWidth = 0.16; c.globalAlpha = alpha; c.stroke();
+    }
+    c.setLineDash([]);
+    for (const f of round.figures) {
+      if (f.rush < 0.15 || f.dead > 0) continue;
+      const a = Math.atan2(f.y - C, f.x - C), s = f.side || 1;
+      for (let i = 0; i < 4; i++) {
+        const from = a - s * (0.035 + i * 0.012), len = (0.05 + ((i * 7) % 4) * 0.02) * f.rush;
+        c.beginPath(); c.arc(C, C, DISC - 1.7 + i * 0.75, from - s * len, from, s < 0); c.lineWidth = 0.17; c.globalAlpha = 0.75 * f.rush; c.stroke();
+      }
+    }
+    c.globalAlpha = 1;
   }
 
   drawItem(it) {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Round, makeIsland, weekKey, hash, SHAPES, SIZE, CELLS, LAND, SEA, POND, DURATION, DEAD_TIME, QUIET_LINE, BLOOM_MIN, BLOOM_SPREAD } from '../js/core.js';
+import { Round, makeIsland, weekKey, hash, SHAPES, SIZE, CELLS, LAND, SEA, POND, DURATION, DEAD_TIME, QUIET_LINE, RIM, WIND, SPEED, BLOOM_MIN, BLOOM_SPREAD } from '../js/core.js';
 
 const at = (x, y) => Math.floor(y) * SIZE + Math.floor(x);
 /** Leere Testinsel: 60 × 60 Felder Land ab (30, 30), Figuren an festen Plätzen, Gegner stehen still. */
@@ -62,14 +62,22 @@ test('Schräger Faden hat keine Lücken', () => {
   assert.ok(me.dead > 0);
 });
 
-test('Fremder Faden: Besitzer erlischt, verliert Blüten, behält Grün und kommt wieder', () => {
+test('Fremder Faden: ganzes Grün geht an den anderen, Neuanfang woanders ohne altes Feld', () => {
   const r = field(), me = r.figures[0], foe = r.figures[1];
-  r.time = BLOOM_MIN + BLOOM_SPREAD + 1; r.stepBlooms();
-  assert.equal(me.blooms, me.area); const area = me.area;
+  r.time = BLOOM_MIN + BLOOM_SPREAD + 1; r.stepBlooms(); const mine = me.area, theirs = foe.area;
   walk(r, me, [40.5, 55.5]); walk(r, foe, [35.5, 50.5]);
-  assert.equal(foe.stats.hits, 1); assert.equal(me.stats.deaths, 1); assert.equal(me.blooms, 0); assert.equal(me.area, area); assert.equal(me.line.length, 0);
+  assert.equal(foe.stats.hits, 1); assert.equal(me.stats.deaths, 1); assert.equal(me.area, 0); assert.equal(me.line.length, 0);
+  assert.equal(r.owner[at(40, 40)], 1); assert.equal(foe.area, theirs + mine); assert.equal(foe.stats.taken, mine); consistent(r);
   for (let t = 0; t < DEAD_TIME + 0.1; t += 1 / 60) r.step(1 / 60);
-  assert.equal(me.dead, 0); assert.equal(r.owner[me.cell], 0); consistent(r);
+  assert.equal(me.dead, 0); assert.ok(me.area > 20 && me.area < 60); assert.equal(r.owner[me.cell], 0); assert.equal(r.owner[at(40, 40)], 1); consistent(r);
+});
+
+test('Nur ein Leben: Runde endet, wenn man selbst oder alle anderen erloschen sind', () => {
+  const a = field(); a.restart = false; a.extinguish(a.figures[0], a.figures[2]); a.step(1 / 60);
+  assert.equal(a.over, true); assert.equal(a.figures[0].area, 0); assert.equal(a.ranking()[5].id, 0);
+  const b = field(); b.restart = false;
+  for (const f of b.figures.slice(1)) { assert.equal(b.over, false); b.extinguish(f, b.figures[0]); b.step(1 / 60); }
+  assert.equal(b.over, true); assert.equal(b.ranking()[0].id, 0); assert.equal(b.ranking()[1].id, 5); consistent(b);
 });
 
 test('Eigener Faden ist harmlos, Nebel schützt', () => {
@@ -103,9 +111,9 @@ test('Spore draußen verbindet sich mit dem Faden', () => {
   assert.equal(me.line.length, 0); assert.equal(r.owner[at(40, 50)], 0); assert.equal(r.owner[at(43, 60)], 0); consistent(r);
 });
 
-for (const level of ['calm', 'awake', 'wild']) test(`Ganze Nächte (${level}): Zählwerke stimmen, niemand steckt fest, niemand verlässt das Land`, () => {
-  for (let n = 0; n < 4; n++) {
-    const r = new Round({ seed: hash(level + n), level, demo: true }), still = r.figures.map(() => 0);
+for (const level of ['calm', 'awake', 'wild']) for (const disc of [false, true]) test(`Ganze Nächte (${level}${disc ? ', rund' : ''}): Zählwerke stimmen, niemand steckt fest, niemand verlässt das Land`, () => {
+  for (let n = 0; n < (disc ? 2 : 4); n++) {
+    const r = new Round({ seed: hash(level + n), level, disc, demo: true }), still = r.figures.map(() => 0);
     for (let k = 0; !r.over; k++) {
       r.step(1 / 60); r.events.length = r.changed.length = 0;
       for (const f of r.figures) { assert.ok(r.isLand(f.x, f.y)); still[f.id] = f.dead > 0 || Math.hypot(f.x - f.px, f.y - f.py) > 0.001 ? 0 : still[f.id] + 1; assert.ok(still[f.id] < 60, `${f.kind} steckt fest`); }
@@ -147,4 +155,23 @@ test('Stille Nacht: Faden verblasst, eine Uferrunde reicht nicht, mit mehreren B
   const r = new Round({ seed: 5, mode: 'quiet', demo: true });
   while (!r.over && r.time < 1500) { r.step(1 / 60); r.events.length = r.changed.length = 0; }
   assert.ok(r.share(r.figures[0]) > 0.8, `nur ${r.share(r.figures[0])}`);
+});
+
+test('Runde Insel: am Rand wird man schneller, innen wieder langsamer, und der Rand bleibt nicht kahl', () => {
+  for (const push of [0.2, 0.8, 1.3]) for (const s of [1, -1]) {
+    const r = new Round({ seed: 3, mode: 'quiet', disc: true }), me = r.figures[0], C = SIZE / 2;
+    r.items.length = 0; r.itemClock = 1e9; me.moving = true;
+    const radius = () => Math.hypot(me.x - C, me.y - C), speed = () => Math.hypot(me.x - me.px, me.y - me.py) * 60;
+    r.placeAt(me, C + RIM - 1, C); me.angle = me.want = 0; let far = 0;
+    for (let k = 0; k < 150; k++) { me.want = Math.atan2(me.y - C, me.x - C) + s * (Math.PI / 2 - push); r.step(1 / 60); assert.ok(radius() <= RIM + 1e-6); far = Math.max(far, speed()); }
+    assert.ok(Math.abs(far - SPEED * (1 + WIND)) < 0.2, `Tempo ${far}`); assert.ok(radius() > RIM - 0.01);
+    const line = new Set(me.line), a = Math.atan2(me.y - C, me.x - C);
+    for (let i = 0; i < CELLS; i++) {
+      const x = i % SIZE + 0.5 - C, y = Math.floor(i / SIZE) + 0.5 - C, back = ((a - Math.atan2(y, x)) * s + 12.566) % 6.283;
+      if (r.type[i] === LAND && Math.hypot(x, y) > RIM - 0.3 && back > 0.05 && back < 0.4) assert.ok(line.has(i) || r.owner[i] === 0, 'Lücke am Rand');
+    }
+    consistent(r);
+    for (let k = 0; k < 70; k++) { me.want = Math.atan2(C - me.y, C - me.x); r.step(1 / 60); }
+    assert.equal(me.rush, 0);
+  }
 });

@@ -13,7 +13,8 @@
 
 ## Regeln
 - Ein Glühwürmchen fliegt über eine Insel und zieht einen Lichtfaden. Zurück im eigenen Grün wächst alles Umrundete zu.
-- Kreuzt jemand einen fremden Faden, erlischt dessen Besitzer für 2,5 Sekunden und verliert alle Blüten. Der eigene Faden ist harmlos.
+- Kreuzt jemand einen fremden Faden, erlischt dessen Besitzer und sein ganzes Grün geht an den anderen. Der eigene Faden ist harmlos.
+- Nach 2,5 Sekunden fängt der Erloschene woanders mit einem kleinen Fleck neu an. Auf der Freien Insel lässt sich das ausschalten: Dann ist er raus, und die Runde endet, wenn du erlischst oder alle anderen erloschen sind.
 - 1 Feld = 1 Punkt. Nach rund 20 Sekunden blüht ein Feld und zählt doppelt.
 - Teiche und Felsen sind Hindernisse. Wer einen Teich ganz umrundet, bekommt Tau.
 - Die Runde endet nach 120 Sekunden bei Sonnenaufgang.
@@ -22,7 +23,7 @@
 1. **Drei Spielarten:** Insel der Woche (für alle gleich, wechselt montags), Freie Insel (zufällig, drei Stufen), Stille Nacht (ohne Gegner und Uhr, lange Fäden verblassen).
 2. **Fünf Gegner mit eigenem Verhalten:** Schnecke (vorsichtig), Motte (fahrig, liebt Fundstücke), Hirschkäfer (jagt), Grille (weite Runden), Spinne (lauert am eigenen Revier). Jeder hat eine eigene Pflanzenart, damit man sie auch ohne Farbe unterscheidet.
 3. **Fundstücke:** Tau (schneller), Spore (Grün wächst sofort um dich), Nebel (Faden unverwundbar).
-4. **Inselformen:** rund, Sichel, Ring, Zwilling, dazu ein erzeugter Name.
+4. **Inselformen:** rund, Sichel, Ring, Zwilling, dazu ein erzeugter Name. Einstellung „Runde Insel“: genauer Kreis mit Uferwind, am Rand gleitend bis zu 55 % schneller, eigene Rekorde. Die Insel der Woche bleibt für alle gleich.
 5. **Herbarium:** 12 Pflanzen als Ziele. Gefundene lassen sich als eigene Blüte wählen.
 6. **Herausforderung per Link:** gleiche Insel, gleiche Stufe, Punktzahl zum Schlagen. Kein Server nötig.
 7. **Rekorde** je Woche und Stufe, nur auf dem Gerät.

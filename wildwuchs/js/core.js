@@ -11,6 +11,8 @@ export const BLOOM_MIN = 17, BLOOM_SPREAD = 6;
 export const ITEMS = { dew: 5, spore: 0, fog: 6 };  // Wirkdauer in Sekunden
 export const QUIET_GOAL = 0.95;    // Stille Nacht: ab diesem Anteil ist die Insel geschafft
 export const QUIET_LINE = 160;     // Stille Nacht: längere Fäden verblassen am Anfang, sonst reicht eine Runde am Ufer
+export const DISC = 52, RIM = DISC - 0.6;  // Runde Insel: Radius und die Linie, auf der man am Ufer gleitet
+export const WIND = 0.55;          // Uferwind: höchstens so viel schneller
 const MAX_ITEMS = 4, ITEM_EVERY = 8;
 
 /* ---------- Zufall mit Startwert ---------- */
@@ -50,9 +52,9 @@ export function islandName(seed) {
   return NAME_A[Math.floor(r() * NAME_A.length)] + NAME_B[Math.floor(r() * NAME_B.length)];
 }
 
-export function makeIsland(seed) {
+export function makeIsland(seed, disc = false) {
   const r = rng(seed), type = new Uint8Array(CELLS), C = SIZE / 2;
-  const shape = SHAPES[Math.floor(r() * SHAPES.length)];
+  const drawn = SHAPES[Math.floor(r() * SHAPES.length)], shape = disc ? 'disc' : drawn;
   const wobble = amp => {
     const waves = [2, 3, 4, 5, 7].map(k => [k, (r() * 0.6 + 0.4) * amp / Math.sqrt(k), r() * 6.283]);
     return a => waves.reduce((s, [k, m, p]) => s + m * Math.sin(k * a + p), 1);
@@ -63,7 +65,9 @@ export function makeIsland(seed) {
   for (let y = 5; y < SIZE - 5; y++) for (let x = 5; x < SIZE - 5; x++) {
     const px = x + 0.5, py = y + 0.5;
     let land;
-    if (shape === 'twin') land = inBlob(px, py, C + ox * 22, C + oy * 22, 33, edge) || inBlob(px, py, C - ox * 22, C - oy * 22, 33, edge2);
+    // Etwas mehr als RIM, damit unter jedem Punkt der Gleitlinie sicher Land liegt
+    if (disc) land = Math.hypot(px - C, py - C) < DISC + 0.11;
+    else if (shape === 'twin') land = inBlob(px, py, C + ox * 22, C + oy * 22, 33, edge) || inBlob(px, py, C - ox * 22, C - oy * 22, 33, edge2);
     else land = inBlob(px, py, C, C, 50, edge);
     if (shape === 'crescent' && inBlob(px, py, C + ox * 46, C + oy * 46, 27, edge2)) land = false;
     if (land) type[y * SIZE + x] = LAND;
@@ -119,14 +123,15 @@ function keepLargest(type) {
 }
 
 /* ---------- Runde ---------- */
-const newStats = () => ({ loops: 0, biggest: 0, hits: 0, deaths: 0, dew: 0, spore: 0, fog: 0, maxBlooms: 0, ponds: 0, rocks: 0 });
+const newStats = () => ({ loops: 0, biggest: 0, hits: 0, taken: 0, deaths: 0, dew: 0, spore: 0, fog: 0, maxBlooms: 0, ponds: 0, rocks: 0 });
 const turnTo = (from, to) => { const d = (to - from) % (Math.PI * 2); return ((d + Math.PI * 3) % (Math.PI * 2)) - Math.PI; };
 
 export class Round {
   /** mode: 'night' (mit Gegnern und Uhr) oder 'quiet' (allein, ohne Uhr). demo: auch Figur 0 steuert sich selbst. */
-  constructor({ seed, mode = 'night', level = 'awake', demo = false }) {
+  constructor({ seed, mode = 'night', level = 'awake', demo = false, disc = false, restart = true }) {
     this.seed = seed >>> 0; this.mode = mode; this.level = LEVELS[level] ? level : 'awake'; this.demo = demo;
-    this.island = makeIsland(this.seed);
+    this.restart = restart; // Darf man nach dem Erlöschen woanders neu anfangen?
+    this.disc = disc; this.island = makeIsland(this.seed, disc);
     this.type = this.island.type;
     this.random = rng(this.seed ^ 0x9e3779b9);
     this.owner = new Int8Array(CELLS).fill(-1);
@@ -144,7 +149,7 @@ export class Round {
     for (let i = slots.length - 1; i > 0; i--) { const j = Math.floor(this.random() * (i + 1)); [slots[i], slots[j]] = [slots[j], slots[i]]; }
     this.figures = kinds.map((kind, id) => ({
       id, kind, bot: id > 0 || demo, x: 0, y: 0, px: 0, py: 0, angle: 0, want: 0, cell: 0, moving: true,
-      line: [], path: [], dead: 0, dew: 0, fog: 0, area: 0, blooms: 0, circled: new Set(), stats: newStats(), brain: null,
+      line: [], path: [], dead: 0, dew: 0, fog: 0, rush: 0, outAt: Infinity, area: 0, blooms: 0, circled: new Set(), stats: newStats(), brain: null,
     }));
     this.figures.forEach((f, i) => {
       const [x, y] = this.startSpot(turn + slots[i] / kinds.length * 6.283);
@@ -156,7 +161,7 @@ export class Round {
   get left() { return Math.max(0, this.duration - this.time); }
   points(f) { return f.area + f.blooms; }
   share(f) { return f.area / this.island.land; }
-  ranking() { return [...this.figures].sort((a, b) => this.points(b) - this.points(a) || a.id - b.id); }
+  ranking() { return [...this.figures].sort((a, b) => this.points(b) - this.points(a) || (a.outAt === b.outAt ? a.id - b.id : b.outAt - a.outAt)); }
   isLand(x, y) { return x >= 0 && y >= 0 && x < SIZE && y < SIZE && this.type[Math.floor(y) * SIZE + Math.floor(x)] === LAND; }
 
   startSpot(a) {
@@ -215,8 +220,8 @@ export class Round {
     this.stepItems(dt);
     this.bloomClock += dt;
     if (this.bloomClock >= 0.25) { this.bloomClock = 0; this.stepBlooms(); }
-    const me = this.figures[0];
-    if (this.time >= this.duration || (this.mode === 'quiet' && this.share(me) >= QUIET_GOAL)) {
+    const me = this.figures[0], decided = !this.restart && this.mode === 'night' && (me.outAt < Infinity || this.figures.every(f => f === me || f.outAt < Infinity));
+    if (decided || this.time >= this.duration || (this.mode === 'quiet' && this.share(me) >= QUIET_GOAL)) {
       this.over = true; this.events.push({ type: 'end' });
     }
   }
@@ -229,12 +234,14 @@ export class Round {
     const d = turnTo(f.angle, f.want), max = 9 * dt;
     f.angle += Math.max(-max, Math.min(max, d));
     const pace = f.bot ? LEVELS[this.level].pace * (f.brain?.pace ?? 1) : 1;
-    const v = SPEED * pace * (f.dew > 0 ? 1.45 : 1) * dt;
+    const v = SPEED * pace * (f.dew > 0 ? 1.45 : 1) * (1 + WIND * f.rush) * dt;
+    if (this.disc && this.glide(f, v, dt)) return;
+    f.rush = Math.max(0, f.rush - dt / 0.8);
     const slide = this.edge(f); if (slide !== null) f.angle = slide;
     // Enge Stellen: kleinste freie Abweichung suchen
     for (let off = 0; off <= 1.9; off += 0.16) for (const s of off ? [f.side || 1, -(f.side || 1)] : [1]) {
       const a = f.angle + off * s, cx = Math.cos(a), cy = Math.sin(a), len = v * Math.max(0.45, Math.cos(off));
-      if (this.isLand(f.x + cx * 0.5, f.y + cy * 0.5) && this.isLand(f.x + cx * len, f.y + cy * len)) {
+      if (this.open(f.x + cx * 0.5, f.y + cy * 0.5) && this.isLand(f.x + cx * len, f.y + cy * len)) {
         if (off) f.side = s;
         this.travel(f, f.x + cx * len, f.y + cy * len);
         return;
@@ -242,13 +249,34 @@ export class Round {
     }
   }
 
+  /** Frei für die Bewegung. Der Rand der runden Insel zählt nicht als Hindernis, um ihn kümmert sich glide(). */
+  open(x, y) { return this.isLand(x, y) || (this.disc && Math.hypot(x - SIZE / 2, y - SIZE / 2) > RIM); }
+  /** Runde Insel: am Ufer entlanggleiten und dabei schneller werden. Gibt false zurück, wenn f nicht am Rand ist. */
+  glide(f, v, dt) {
+    const C = SIZE / 2, x = f.x - C, y = f.y - C;
+    if (Math.hypot(x + Math.cos(f.angle) * v, y + Math.sin(f.angle) * v) <= RIM) return false;
+    const at = Math.atan2(y, x), side = Math.sin(f.want - at);
+    // Zeigt der Finger fast gerade aufs Meer, bleibt die bisherige Richtung. Aus dem Stand hält man dort an.
+    const s = Math.abs(side) >= 0.17 ? Math.sign(side) : f.rush > 0 ? f.side || 1 : 0;
+    if (!s) return true;
+    if (s !== f.side) f.rush = 0;
+    f.side = s; f.rush = Math.min(1, f.rush + dt / 0.9);
+    const to = at + s * v / RIM, cx = Math.cos(to), cy = Math.sin(to);
+    f.angle = to + s * Math.PI / 2;
+    this.travel(f, C + cx * RIM, C + cy * RIM);
+    // Den schmalen Streifen bis zum Wasser mitnehmen, sonst bliebe er kahl
+    const outer = Math.floor(C + cy * (DISC + 0.1)) * SIZE + Math.floor(C + cx * (DISC + 0.1));
+    if (f.line.length && f.dead <= 0 && this.type[outer] === LAND && this.owner[outer] !== f.id) this.enter(f, outer);
+    return true;
+  }
+
   /** Richtung entlang eines Hindernisses vor der Figur, oder null. Glättet die Stufen des Rasters. */
   edge(f) {
-    if (this.isLand(f.x + Math.cos(f.angle) * 0.9, f.y + Math.sin(f.angle) * 0.9)) return null;
+    if (this.open(f.x + Math.cos(f.angle) * 0.9, f.y + Math.sin(f.angle) * 0.9)) return null;
     let nx = 0, ny = 0;
     for (let cy = Math.floor(f.y) - 2; cy <= f.y + 2; cy++) for (let cx = Math.floor(f.x) - 2; cx <= f.x + 2; cx++) {
       const dx = cx + 0.5 - f.x, dy = cy + 0.5 - f.y, d2 = dx * dx + dy * dy;
-      if (d2 < 6.8 && !this.isLand(cx, cy)) { nx += dx / d2; ny += dy / d2; }
+      if (d2 < 6.8 && !this.open(cx + 0.5, cy + 0.5)) { nx += dx / d2; ny += dy / d2; }
     }
     const l = Math.hypot(nx, ny);
     if (!l) return null;
@@ -286,7 +314,7 @@ export class Round {
     f.line.push(i);
     if (this.mode === 'quiet' && f.line.length > QUIET_LINE) {
       const old = f.line.shift(); if (this.trail[old] === f.id) this.trail[old] = -1;
-      while (f.path.length > 1 && Math.floor(f.path[0].y) * SIZE + Math.floor(f.path[0].x) !== f.line[0]) f.path.shift();
+      while (f.path.length > 1 && this.trail[Math.floor(f.path[0].y) * SIZE + Math.floor(f.path[0].x)] !== f.id) f.path.shift();
     }
   }
 
@@ -327,42 +355,31 @@ export class Round {
   }
   checkDisplaced(by) { for (const o of this.figures) if (o !== by && o.area === 0 && o.dead <= 0) this.extinguish(o, by); }
 
+  /** o erlischt durch by: Alles Grün von o geht an by. */
   extinguish(o, by) {
     if (o.dead > 0) return;
     this.clearLine(o);
-    for (let i = 0; i < CELLS; i++) if (this.owner[i] === o.id) {
-      this.since[i] = this.time;
-      if (this.bloom[i]) { this.bloom[i] = 0; this.changed.push(i); }
-    }
-    o.blooms = 0; o.dead = DEAD_TIME; o.dew = o.fog = 0; o.stats.deaths++;
-    by.stats.hits++;
-    this.events.push({ type: 'out', id: o.id, by: by.id, x: o.x, y: o.y });
+    const cells = [];
+    if (o.area) for (let i = 0; i < CELLS; i++) if (this.owner[i] === o.id && this.setOwner(i, by.id)) cells.push(i);
+    o.dew = o.fog = o.rush = 0; o.stats.deaths++;
+    if (this.restart) o.dead = DEAD_TIME; else { o.dead = Infinity; o.outAt = this.time; }
+    by.stats.hits++; by.stats.taken += cells.length;
+    this.events.push({ type: 'out', id: o.id, by: by.id, x: o.x, y: o.y, cells });
   }
 
+  /** Neuanfang an einer freien Stelle, möglichst weit weg von den anderen. */
   revive(f) {
     f.dead = 0;
     let best = -1, spot = null;
-    if (f.area > 0) {
-      const own = [];
-      for (let i = 0; i < CELLS; i++) if (this.owner[i] === f.id) own.push(i);
-      for (let n = 0; n < 40; n++) {
-        const i = own[Math.floor(this.random() * own.length)], x = i % SIZE, y = Math.floor(i / SIZE);
-        let score = 0;
-        for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (this.owner[(y + dy) * SIZE + x + dx] === f.id) score++;
-        if (score > best) { best = score; spot = [x + 0.5, y + 0.5]; }
-      }
-      this.placeAt(f, ...spot);
-    } else {
-      for (let n = 0; n < 120; n++) {
-        const [x, y] = this.randomLand();
-        let near = 99;
-        for (const o of this.figures) if (o !== f && o.dead <= 0) near = Math.min(near, Math.hypot(o.x - x, o.y - y));
-        const score = Math.min(near, 25) + (this.clear(x, y, 4) ? 50 : 0);
-        if (score > best) { best = score; spot = [x, y]; }
-      }
-      this.settle(f, ...spot, 4);
-      this.checkDisplaced(f);
+    for (let n = 0; n < 120; n++) {
+      const [x, y] = this.randomLand();
+      let near = 99;
+      for (const o of this.figures) if (o !== f && o.dead <= 0) near = Math.min(near, Math.hypot(o.x - x, o.y - y));
+      const score = Math.min(near, 25) + (this.clear(x, y, 4) ? 50 : 0);
+      if (score > best) { best = score; spot = [x, y]; }
     }
+    this.settle(f, ...spot, 4);
+    this.checkDisplaced(f);
     this.events.push({ type: 'back', id: f.id, x: f.x, y: f.y });
   }
 

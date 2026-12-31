@@ -1,7 +1,7 @@
 /* Wildwuchs – Herbarium: zwölf erfundene Pflanzen. Jede hat ein Ziel und lässt sich danach als eigene Blüte wählen.
    test(s): s = Ergebnis einer Runde, siehe result() in game.js */
 export const PLANTS = [
-  { id: 'sternmoos',    name: 'Sternmoos',        goal: 'Spiel eine Nacht bis zum Sonnenaufgang.',   test: s => s.night, petals: 6, shape: 'point', a: '#fff3c4', b: '#e9b93c', core: '#8a5a12' },
+  { id: 'sternmoos',    name: 'Sternmoos',        goal: 'Spiel eine Nacht bis zum Sonnenaufgang.',   test: s => s.night && !s.lost, petals: 6, shape: 'point', a: '#fff3c4', b: '#e9b93c', core: '#8a5a12' },
   { id: 'taukelch',     name: 'Taukelch',         goal: 'Sammle 3 Tautropfen in einer Runde.',        test: s => s.dew >= 3, petals: 5, shape: 'round', a: '#bfe9f5', b: '#4aa3c7', core: '#f6fbff' },
   { id: 'nebelfarn',    name: 'Nebelhaube',       goal: 'Sammle 2 Nebelkappen in einer Nacht.',       test: s => s.night && s.fog >= 2, petals: 9, shape: 'thin', a: '#e8e4f4', b: '#9d92c4', core: '#5b4f8c' },
   { id: 'mondviole',    name: 'Mondviole',        goal: 'Lass 400 Felder gleichzeitig blühen.',       test: s => s.maxBlooms >= 400, petals: 5, shape: 'heart', a: '#d3b6f2', b: '#7a4fc0', core: '#ffe27a' },

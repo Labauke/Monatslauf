@@ -31,6 +31,7 @@ export class Sound {
 
   claim(size) { const steps = Math.min(8, 2 + Math.floor(Math.sqrt(size) / 3)); for (let i = 0; i < steps; i++) this.pluck(i + 2, i * 0.055, 0.13 + steps * 0.006); }
   leave() { this.tone(330, { len: 0.12, vol: 0.05, to: 440 }); }
+  wind() { this.tone(240, { len: 0.5, vol: 0.09, to: 620 }); this.tone(360, { at: 0.05, len: 0.5, vol: 0.05, to: 930 }); }
   item(kind) { if (kind === 'spore') { this.tone(120, { len: 0.4, vol: 0.3, to: 320 }); this.pluck(7, 0.1); } else for (let i = 0; i < 3; i++) this.pluck((kind === 'dew' ? 8 : 5) + i * 2, i * 0.07, 0.12); }
   out() { this.tone(420, { len: 0.7, vol: 0.28, type: 'triangle', to: 70 }); this.tone(90, { len: 0.35, vol: 0.35, to: 45 }); }
   hit() { this.tone(180, { len: 0.16, vol: 0.3, to: 90 }); this.pluck(10, 0.04); this.pluck(12, 0.12); }
