@@ -2,7 +2,7 @@
    App-Dateien: erst Netz, bei fehlender Verbindung aus dem Cache.
    Schriften und Bibliotheken von fremden Servern: aus dem Cache, im Hintergrund aktualisiert.
    Supabase-Anfragen laufen immer direkt übers Netz. */
-const VERSION = 'monatslauf-v14';
+const VERSION = 'monatslauf-v15';
 const SHELL = [
   './', './index.html', './css/app.css',
   './js/config.js', './js/figure.js', './js/store.js', './js/app.js',
@@ -15,7 +15,8 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k))))
+    // Andere Apps unter derselben Adresse haben eigene Caches, die bleiben stehen
+    .then(keys => Promise.all(keys.filter(k => k.startsWith('monatslauf-') && k !== VERSION).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
