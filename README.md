@@ -120,4 +120,5 @@ Die App hat bewusst keine Passwörter. Der öffentliche Supabase-Key steckt im C
 | `supabase/schema.sql` | Datenbank-Setup |
 | `supabase/push.sql`, `supabase/functions/push/` | Push-Nachrichten (Datenbank und Edge Function) |
 | `tools/make-icons.js` | Icon-Erzeugung |
+| `wildwuchs/` | Eigenständiges Spiel „Wildwuchs“, siehe `wildwuchs/README.md` |
 | `entwuerfe/` | Frühere Versionen und das Gipfelsturm-Konzept, nicht Teil der App |

@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "Wildwuchs",
+  "short_name": "Wildwuchs",
+  "description": "Zieh nachts Schleifen über eine Insel und lass alles zuwachsen, bevor die Sonne aufgeht.",
+  "lang": "de",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0a1c2c",
+  "theme_color": "#0a1c2c",
+  "categories": ["games"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Wildwuchs</title>
+<meta name="claude:search" content="Wildwuchs ist ein Handyspiel: Ein Glühwürmchen zieht nachts Schleifen über eine Insel, alles Umrundete wächst zu. Fünf Tiere als Gegner, Insel der Woche, freie Inseln, ruhiger Modus ohne Gegner und ein Herbarium mit zwölf Pflanzen. Flächen-Eroberungsspiel, Arcade, deutsch, dunkle Gartenoptik.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Zieh nachts Schleifen über eine Insel und lass alles zuwachsen, bevor die Sonne aufgeht.">
+<meta name="theme-color" content="#0a1c2c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Wildwuchs">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="fonts/almendra-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/game.css">
+</head>
+<body>
+<canvas id="stage" aria-label="Spielfeld"></canvas>
+<div class="shade" aria-hidden="true"></div>
+
+<div id="hud" hidden>
+  <ol id="ranks" aria-label="Rangliste"></ol>
+  <div class="clock"><svg viewBox="0 0 100 40" aria-hidden="true"><path d="M8 36 A42 34 0 0 1 92 36"/><circle id="moon" r="6"/></svg><b id="time">2:00</b></div>
+  <button id="pauseBtn" class="round" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button>
+  <p id="target" hidden></p>
+  <div id="effects" aria-hidden="true"></div>
+  <canvas id="map" width="128" height="128" aria-hidden="true"></canvas>
+  <p id="hint" role="status" hidden></p>
+</div>
+
+<main id="menu" class="screen">
+  <header>
+    <h1>Wildwuchs</h1>
+    <p>Umrunde Land und lass es zuwachsen, bevor die Sonne aufgeht.</p>
+  </header>
+  <div class="plays">
+    <button id="playDuel" class="play main" hidden><b>Herausforderung annehmen</b><span></span></button>
+    <button id="playWeek" class="play main"><b>Insel der Woche</b><span></span></button>
+    <div class="free">
+      <button id="playFree" class="play"><b>Freie Insel</b><span>Jedes Mal eine neue</span></button>
+      <fieldset id="levels"><legend>Gegner auf der freien Insel</legend>
+        <label><input type="radio" name="level" value="calm"><span>Ruhig</span></label>
+        <label><input type="radio" name="level" value="awake"><span>Wach</span></label>
+        <label><input type="radio" name="level" value="wild"><span>Wild</span></label>
+      </fieldset>
+    </div>
+    <button id="playQuiet" class="play"><b>Stille Nacht</b><span></span></button>
+    <nav>
+      <button id="openPlants" class="text">Herbarium <span id="plantCount"></span></button>
+      <button id="openHelp" class="text">Regeln</button>
+      <button id="openSettings" class="text">Einstellungen</button>
+    </nav>
+  </div>
+</main>
+
+<section id="pause" class="screen sheet" role="dialog" aria-modal="true" aria-labelledby="pauseT" hidden>
+  <div class="box">
+    <h2 id="pauseT" tabindex="-1">Pause</h2>
+    <p id="pauseInfo"></p>
+    <button id="resume" class="play main"><b>Weiterspielen</b></button>
+    <button id="restart" class="play"><b>Neu starten</b></button>
+    <button id="quit" class="play"><b>Zum Menü</b></button>
+  </div>
+</section>
+
+<section id="result" class="screen sheet" role="dialog" aria-modal="true" aria-labelledby="resultT" hidden>
+  <div class="box">
+    <h2 id="resultT" tabindex="-1"></h2>
+    <p id="resultInfo"></p>
+    <ol id="bars"></ol>
+    <dl id="facts"></dl>
+    <div id="found" hidden></div>
+    <button id="again" class="play main"><b>Noch eine Runde</b></button>
+    <div class="pair"><button id="share" class="play"><b>Herausfordern</b></button><button id="home" class="play"><b>Zum Menü</b></button></div>
+    <p id="shareInfo" role="status"></p>
+  </div>
+</section>
+
+<section id="plants" class="screen sheet paper" role="dialog" aria-modal="true" aria-labelledby="plantsT" hidden>
+  <div class="box">
+    <h2 id="plantsT" tabindex="-1">Herbarium</h2>
+    <p>Gefundene Pflanzen kannst du antippen. Sie blühen dann in deinem Grün.</p>
+    <ul id="plantList"></ul>
+    <button class="play main close"><b>Zurück</b></button>
+  </div>
+</section>
+
+<section id="help" class="screen sheet" role="dialog" aria-modal="true" aria-labelledby="helpT" hidden>
+  <div class="box">
+    <h2 id="helpT" tabindex="-1">Regeln</h2>
+    <ul class="rules">
+      <li>Flieg aus deinem Grün, zieh einen Bogen und kehr zurück. Alles Umrundete gehört dir.</li>
+      <li>Kreuzt jemand deinen Lichtfaden, erlischst du kurz und verlierst alle Blüten. Umgekehrt gilt das auch. Dein eigener Faden ist harmlos.</li>
+      <li>Jedes Feld zählt 1 Punkt. Nach rund 20 Sekunden blüht es und zählt 2.</li>
+      <li>Wer bei Sonnenaufgang die meisten Punkte hat, gewinnt.</li>
+    </ul>
+    <h3>Fundstücke</h3>
+    <ul class="things">
+      <li><canvas data-item="dew" width="72" height="72"></canvas><span><b>Tau</b> macht dich 5 Sekunden schneller. Den gibt es auch, wenn du einen Teich ganz umrundest.</span></li>
+      <li><canvas data-item="spore" width="72" height="72"></canvas><span><b>Spore</b> lässt sofort Grün um dich wachsen, auch weit draußen.</span></li>
+      <li><canvas data-item="fog" width="72" height="72"></canvas><span><b>Nebelkappe</b> schützt deinen Faden 6 Sekunden lang.</span></li>
+    </ul>
+    <h3>Die anderen</h3>
+    <ul class="things">
+      <li><canvas data-kind="snail" width="72" height="72"></canvas><span><b>Schnecke</b> bleibt nah am Haus und wächst stetig.</span></li>
+      <li><canvas data-kind="moth" width="72" height="72"></canvas><span><b>Motte</b> flattert und schnappt dir Fundstücke weg.</span></li>
+      <li><canvas data-kind="beetle" width="72" height="72"></canvas><span><b>Hirschkäfer</b> jagt Fäden, auch aus der Ferne.</span></li>
+      <li><canvas data-kind="cricket" width="72" height="72"></canvas><span><b>Grille</b> zieht weite Bögen und ist dabei angreifbar.</span></li>
+      <li><canvas data-kind="spider" width="72" height="72"></canvas><span><b>Spinne</b> lauert an ihrem Revier.</span></li>
+    </ul>
+    <button class="play main close"><b>Zurück</b></button>
+  </div>
+</section>
+
+<section id="settings" class="screen sheet" role="dialog" aria-modal="true" aria-labelledby="settingsT" hidden>
+  <div class="box">
+    <h2 id="settingsT" tabindex="-1">Einstellungen</h2>
+    <label class="switch"><span>Klang</span><input type="checkbox" id="setSound"></label>
+    <label class="switch" id="buzzRow"><span>Vibration</span><input type="checkbox" id="setBuzz"></label>
+    <fieldset class="steer"><legend>Steuerung auf dem Touchscreen</legend>
+      <label><input type="radio" name="steer" value="swipe"><span><b>Wischen</b> Der Daumen darf überall liegen.</span></label>
+      <label><input type="radio" name="steer" value="point"><span><b>Zeigen</b> Flieg dorthin, wo dein Finger ist.</span></label>
+    </fieldset>
+    <p class="small">Am Computer steuerst du mit der Maus, den Pfeiltasten oder WASD.</p>
+    <button id="install" class="play" hidden><b>Als App installieren</b></button>
+    <p id="iosInstall" class="small" hidden>Als App aufs iPhone: in Safari auf „Teilen“ tippen, dann „Zum Home-Bildschirm“.</p>
+    <p class="small">Rekorde und Pflanzen liegen nur auf diesem Gerät.</p>
+    <button class="play main close"><b>Zurück</b></button>
+  </div>
+</section>
+
+<script type="module" src="js/game.js"></script>
+</body>
+</html>
